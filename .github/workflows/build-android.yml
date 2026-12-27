@@ -1,7 +1,7 @@
 name: Build SADI Mobinnet Android APK
 on:
   push:
-    branches: [native/android-readonly-prototype]
+    branches: [native/android-readonly-prototype, native/android-diag4-install-check]
   workflow_dispatch:
 permissions:
   contents: read
