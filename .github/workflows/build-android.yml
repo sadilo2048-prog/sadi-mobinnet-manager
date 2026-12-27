@@ -1,7 +1,7 @@
 name: Build SADI Mobinnet Android APK
 on:
   push:
-    branches: [native/android-readonly-prototype, native/android-diag4-install-check, native/android-same-webview-session]
+    branches: [rewrite/native-android-v2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: sadi-mobinnet-manager-android-debug
+          name: sadi-mobinnet-manager-native-v2
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
