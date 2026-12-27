@@ -16,6 +16,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.FrameLayout
+import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -221,10 +223,23 @@ class MainActivity : Activity() {
 
     private fun showLogin() {
         (router.parent as? ViewGroup)?.removeView(router)
+        router.isFocusable = true
+        router.isFocusableInTouchMode = true
+        router.clearFocus()
+
+        // Give the router WebView a real, full-size viewport so login inputs can receive focus.
+        val loginContainer = FrameLayout(this).apply {
+            isFocusable = false
+            addView(router, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+
         val dialog = AlertDialog.Builder(this)
             .setTitle("ورود به پنل مودم")
             .setMessage("در پنجره زیر وارد پنل مودم شوید. دریافت اطلاعات بعدی از همین نشست استفاده می‌کند.")
-            .setView(router)
+            .setView(loginContainer, dp(8), dp(4), dp(8), dp(4))
             .setPositiveButton("بازگشت به برنامه") { d, _ -> d.dismiss() }
             .setNegativeButton("بستن", null)
             .create()
@@ -233,8 +248,12 @@ class MainActivity : Activity() {
             if (!isFinishing && !isDestroyed) root.addView(router, LinearLayout.LayoutParams(1, 1))
         }
         dialog.show()
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * .94f).toInt(),
-            (resources.displayMetrics.heightPixels * .78f).toInt())
+        dialog.window?.apply {
+            setLayout((resources.displayMetrics.widthPixels * .96f).toInt(),
+                (resources.displayMetrics.heightPixels * .82f).toInt())
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        router.requestFocus()
         if (router.url.isNullOrBlank()) router.loadUrl(base)
     }
 
@@ -343,7 +362,24 @@ class MainActivity : Activity() {
     private fun applyValues(data: Map<String, String>) {
         fieldAliases.forEach { entry ->
             val found = entry.value.firstNotNullOfOrNull { data[normalize(it)]?.takeIf(String::isNotBlank) }
-            if (found != null) values[entry.key]?.text = found
+            if (found != null) {
+                val display = when (entry.key) {
+                    "سرعت دانلود", "سرعت آپلود" -> {
+                        // The MN-6200D reference UI treats dl_rate/ul_rate as bytes per second.
+                        val bytesPerSecond = found.toDoubleOrNull()
+                        if (bytesPerSecond != null && bytesPerSecond >= 0.0) {
+                            String.format(
+                                Locale.US,
+                                "%.2f kbit/s  (%.2f kB/s)",
+                                bytesPerSecond * 8.0 / 1000.0,
+                                bytesPerSecond / 1000.0
+                            )
+                        } else "$found (واحد نامشخص)"
+                    }
+                    else -> found
+                }
+                values[entry.key]?.text = display
+            }
         }
         setValue("وضعیت مودم", "داده از مودم دریافت شد")
     }
