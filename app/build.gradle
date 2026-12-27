@@ -11,8 +11,8 @@ android {
         applicationId 'com.sadi.mobinnetmanager'
         minSdk 26
         targetSdk 28
-        versionCode 2
-        versionName '2026.12.27-diag4'
+        versionCode 3
+        versionName '2026.12.27-diag5'
     }
 
     compileOptions {
