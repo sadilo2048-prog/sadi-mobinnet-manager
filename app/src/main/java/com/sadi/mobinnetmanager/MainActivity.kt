@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private lateinit var readButton: Button
     private lateinit var autoRefreshButton: Button
+    private var loginPanel: LinearLayout? = null
+    private val dashboardVisibility = linkedMapOf<View, Int>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var autoRefresh = false
     private val autoRefreshTask = object : Runnable {
@@ -273,45 +275,79 @@ class MainActivity : Activity() {
     private fun setValue(k: String, v: String) { values[k]?.text = v }
 
     private fun showLogin() {
+        if (loginPanel != null) return
+
+        // Keep login WebView in the Activity window instead of an AlertDialog window.
+        // This avoids dialog-window focus/IME handoff problems on some Android keyboards.
+        dashboardVisibility.clear()
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            dashboardVisibility[child] = child.visibility
+            child.visibility = View.GONE
+        }
         (router.parent as? ViewGroup)?.removeView(router)
+
         router.isFocusable = true
         router.isFocusableInTouchMode = true
+        router.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         router.clearFocus()
 
-        // Give the router WebView a real, full-size viewport so login inputs can receive focus.
-        val loginContainer = FrameLayout(this).apply {
-            isFocusable = false
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            addView(router, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                (resources.displayMetrics.heightPixels * 0.62f).toInt()
-            )
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(22, 20, 15))
+            addView(label("ورود به پنل مودم", 16f, GOLD, true),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            val close = makeButton("بازگشت")
+            close.setOnClickListener { closeLogin() }
+            addView(close, LinearLayout.LayoutParams(dp(104), dp(44)))
         }
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("ورود به پنل مودم")
-            .setMessage("در پنجره زیر وارد پنل مودم شوید. دریافت اطلاعات بعدی از همین نشست استفاده می‌کند.")
-            .setView(loginContainer)
-            .setPositiveButton("بازگشت به برنامه") { d, _ -> d.dismiss() }
-            .setNegativeButton("بستن", null)
-            .create()
-        dialog.setOnDismissListener {
-            (router.parent as? ViewGroup)?.removeView(router)
-            if (!isFinishing && !isDestroyed) root.addView(router, LinearLayout.LayoutParams(1, 1))
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(9, 9, 9))
+            addView(toolbar, LinearLayout.LayoutParams(-1, dp(58)))
+            addView(router, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        dialog.show()
-        dialog.window?.apply {
-            setLayout((resources.displayMetrics.widthPixels * .96f).toInt(),
-                (resources.displayMetrics.heightPixels * .82f).toInt())
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
+        loginPanel = panel
+        root.addView(panel, LinearLayout.LayoutParams(-1, -1))
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         router.requestFocus()
-        installKeyboardBridge()
-        if (router.url.isNullOrBlank()) router.loadUrl(base)
+        if (router.url.isNullOrBlank()) {
+            router.loadUrl(base)
+        } else {
+            router.post {
+                router.requestFocusFromTouch()
+                router.requestFocus()
+            }
+        }
+    }
+
+    private fun closeLogin() {
+        val panel = loginPanel ?: return
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(router.windowToken, 0)
+        (router.parent as? ViewGroup)?.removeView(router)
+        root.removeView(panel)
+        loginPanel = null
+        dashboardVisibility.forEach { (view, visibility) ->
+            if (view.parent === root) view.visibility = visibility
+        }
+        dashboardVisibility.clear()
+        if (!isFinishing && !isDestroyed) {
+            root.addView(router, LinearLayout.LayoutParams(1, 1))
+        }
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (loginPanel != null) {
+            closeLogin()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     // Forward DOM text-field focus to Android's IME without reading or logging field contents.
@@ -500,14 +536,16 @@ class MainActivity : Activity() {
         fun requestKeyboard() {
             runOnUiThread {
                 if (!::router.isInitialized || isFinishing || isDestroyed) return@runOnUiThread
+                router.isFocusable = true
+                router.isFocusableInTouchMode = true
                 router.requestFocusFromTouch()
                 router.requestFocus()
-                mainHandler.postDelayed({
-                    if (!isFinishing && !isDestroyed) {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed && loginPanel != null) {
                         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                         imm.showSoftInput(router, InputMethodManager.SHOW_IMPLICIT)
                     }
-                }, 120L)
+                }
             }
         }
 
