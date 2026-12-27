@@ -94,6 +94,7 @@ class MainActivity : Activity() {
             addJavascriptInterface(DashboardBridge(), "SadiRouter")
             clearCache(true)
         }
+        CookieManager.getInstance().setAcceptCookie(true)
         routerSessionView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -173,8 +174,8 @@ class MainActivity : Activity() {
                           method: 'GET', credentials: 'include', cache: 'no-store'
                         });
                         const body = (await response.text()).slice(0, 1000000);
-                        const finalUrl = window.location.href.toLowerCase();
-                        const login = /login|auth|signin/.test(finalUrl);
+                        const finalUrl = response.url.toLowerCase();
+                        const login = /login|auth|signin/.test(finalUrl) || /type=["']password/i.test(body);
                         SadiRouterSession.complete($safeId, response.status, body, login);
                       } catch (_) {
                         SadiRouterSession.complete($safeId, 0, '', false);
