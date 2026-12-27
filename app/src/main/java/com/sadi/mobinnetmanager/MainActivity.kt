@@ -493,7 +493,16 @@ class MainActivity : Activity() {
                             for (j in 0 until fields.length()) {
                                 val field = fields.optJSONObject(j) ?: continue
                                 b.append("  فیلد: ").append(field.optString("name"))
-                                    .append(" [").append(field.optString("type")).append("]\n")
+                                    .append(" [").append(field.optString("type")).append("]")
+                                    .append(" value=").append(field.optString("value"))
+                                    .append(" checked=").append(field.optBoolean("checked")).append('\n')
+                                val options = field.optJSONArray("options") ?: JSONArray()
+                                for (k in 0 until options.length()) {
+                                    val option = options.optJSONObject(k) ?: continue
+                                    b.append("    گزینه: ").append(option.optString("value"))
+                                        .append(" | ").append(option.optString("text"))
+                                        .append(" | selected=").append(option.optBoolean("selected")).append('\n')
+                                }
                             }
                         }
                         val endpoints = o.optJSONArray("endpoints") ?: JSONArray()
@@ -509,6 +518,14 @@ class MainActivity : Activity() {
                         }
                         val scripts = o.optJSONArray("scripts") ?: JSONArray()
                         b.append("فایل‌های JS بررسی‌شده: ").append(scripts.length()).append('\n')
+                        val codeHits = o.optJSONArray("codeHits") ?: JSONArray()
+                        b.append("قطعه‌کدهای مرتبط با انتخاب سلول: ").append(codeHits.length()).append('\n')
+                        for (i in 0 until minOf(codeHits.length(), 32)) {
+                            val hit = codeHits.optJSONObject(i) ?: continue
+                            b.append("--- ").append(hit.optString("term"))
+                                .append(" [").append(hit.optString("source")).append("] ---\n")
+                            b.append(hit.optString("code")).append('\n')
+                        }
                         val err = o.optString("error")
                         if (err.isNotBlank()) b.append("خطا: ").append(err).append('\n')
                         b.append("\nهیچ فرم یا فرمانی اجرا نشد؛ فقط درخواست‌های GET برای خواندن صفحه و فایل‌های JS ارسال شد.")
