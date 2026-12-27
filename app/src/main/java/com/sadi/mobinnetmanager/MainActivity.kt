@@ -1,0 +1,151 @@
+package com.sadi.mobinnetmanager
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
+import android.os.Bundle
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.view.Gravity
+import android.view.ViewGroup
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+    private lateinit var webView: WebView
+    private val executor = Executors.newFixedThreadPool(4)
+    private val base = "http://192.168.1.1"
+    private val allowed = setOf(
+        "/cgi-bin/topicons.cgi?Command=getTopIcons",
+        "/cgi-bin/systeminfo.cgi?Command=GetSetting",
+        "/cgi-bin/wirelessstatus.cgi?Command=GetWireless",
+        "/cgi-bin/laninfo.cgi?Command=getLocalNetworkStatusASP",
+        "/cgi-bin/laninfo.cgi?Command=getLocalNetworkLinkStatus",
+        "/cgi-bin/pdn_info.cgi?Command=getPDNInfo",
+        "/cgi-bin/throughput.cgi?Command=getThroughput"
+    )
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(9, 9, 9)
+        window.navigationBarColor = Color.rgb(9, 9, 9)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(9, 9, 9))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(14, 8, 14, 8)
+            setBackgroundColor(Color.rgb(20, 19, 15))
+        }
+        val title = TextView(this).apply {
+            text = "SADI  |  اتصال فقط‌خواندنی"
+            setTextColor(Color.rgb(226, 203, 125))
+            textSize = 13f
+        }
+        val login = Button(this).apply {
+            text = "ورود به مودم"
+            setOnClickListener { showRouterLogin() }
+        }
+        header.addView(title, LinearLayout.LayoutParams(0, 48, 1f))
+        header.addView(login, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48))
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.rgb(9, 9, 9))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+            addJavascriptInterface(RouterBridge(), "SadiRouter")
+            loadUrl("file:///android_asset/index.html")
+        }
+        root.addView(header)
+        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun showRouterLogin() {
+        val loginView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            webViewClient = WebViewClient()
+            loadUrl(base)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ورود به پنل مودم")
+            .setMessage("در صورت نیاز، داخل پنل مودم وارد شوید. این برنامه فقط وضعیت را می‌خواند.")
+            .setView(loginView)
+            .setPositiveButton("بازگشت به پایش") { d, _ ->
+                d.dismiss()
+                webView.evaluateJavascript("window.refreshAfterNativeLogin && window.refreshAfterNativeLogin()", null)
+            }
+            .setNegativeButton("بستن", null)
+            .create()
+        dialog.setOnDismissListener { loginView.destroy() }
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94).toInt(), (resources.displayMetrics.heightPixels * 0.82).toInt())
+    }
+
+    inner class RouterBridge {
+        @JavascriptInterface
+        fun getLocal(pathAndQuery: String, requestId: String) {
+            if (!allowed.contains(pathAndQuery)) {
+                deliver(requestId, 403, "")
+                return
+            }
+            executor.execute {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(base + pathAndQuery).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 7000
+                        readTimeout = 9000
+                        instanceFollowRedirects = false
+                        setRequestProperty("Accept", "application/xml,text/xml,*/*")
+                        CookieManager.getInstance().getCookie(base)?.takeIf { it.isNotBlank() }?.let {
+                            setRequestProperty("Cookie", it)
+                        }
+                    }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(1_000_000) } ?: ""
+                    deliver(requestId, status, body)
+                } catch (_: Exception) {
+                    deliver(requestId, 0, "")
+                } finally {
+                    connection?.disconnect()
+                }
+            }
+        }
+    }
+
+    private fun deliver(id: String, status: Int, body: String) {
+        val safeId = org.json.JSONObject.quote(id)
+        val safeBody = org.json.JSONObject.quote(body)
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript("window.onNativeRouterResponse($safeId,$status,$safeBody)", null)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) webView.destroy()
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+}
