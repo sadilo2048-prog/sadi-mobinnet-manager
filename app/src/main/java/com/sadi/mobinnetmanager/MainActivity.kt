@@ -5,6 +5,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -13,15 +16,14 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.view.Gravity
-import android.view.ViewGroup
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.Executors
+import org.json.JSONObject
 
 class MainActivity : Activity() {
-    private lateinit var webView: WebView
-    private val executor = Executors.newFixedThreadPool(4)
+    private lateinit var dashboardView: WebView
+    private lateinit var routerSessionView: WebView
+    private lateinit var root: LinearLayout
+    private lateinit var pageStatus: TextView
+    private var routerPageReady = false
     private val base = "http://192.168.1.1"
     private val allowed = setOf(
         "/cgi-bin/topicons.cgi?Command=getTopIcons",
@@ -38,7 +40,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(9, 9, 9)
         window.navigationBarColor = Color.rgb(9, 9, 9)
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(9, 9, 9))
         }
@@ -59,14 +61,14 @@ class MainActivity : Activity() {
         }
         header.addView(title, LinearLayout.LayoutParams(0, 48, 1f))
         header.addView(login, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48))
-        val pageStatus = TextView(this).apply {
+        pageStatus = TextView(this).apply {
             text = "در حال بارگذاری داشبورد…"
             setTextColor(Color.rgb(226, 203, 125))
             textSize = 12f
             gravity = Gravity.CENTER
             setPadding(8, 8, 8, 8)
         }
-        webView = WebView(this).apply {
+        dashboardView = WebView(this).apply {
             setBackgroundColor(Color.rgb(9, 9, 9))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -77,111 +79,138 @@ class MainActivity : Activity() {
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    pageStatus.visibility = android.view.View.GONE
+                    pageStatus.visibility = View.GONE
                 }
                 override fun onReceivedError(
-                    view: WebView?,
-                    request: android.webkit.WebResourceRequest?,
+                    view: WebView?, request: android.webkit.WebResourceRequest?,
                     error: android.webkit.WebResourceError?
                 ) {
                     if (request?.isForMainFrame == true) {
-                        pageStatus.visibility = android.view.View.VISIBLE
+                        pageStatus.visibility = View.VISIBLE
                         pageStatus.text = "بارگذاری داشبورد ناموفق بود؛ برنامه را ببندید و دوباره باز کنید."
                     }
                 }
             }
-            addJavascriptInterface(RouterBridge(), "SadiRouter")
+            addJavascriptInterface(DashboardBridge(), "SadiRouter")
             clearCache(true)
+        }
+        routerSessionView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    routerPageReady = url?.startsWith(base) == true
+                    CookieManager.getInstance().flush()
+                }
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    routerPageReady = false
+                }
+            }
+            addJavascriptInterface(RouterSessionBridge(), "SadiRouterSession")
         }
         root.addView(header)
         root.addView(pageStatus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(dashboardView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
-        webView.post { webView.loadUrl("file:///android_asset/index.html") }
+        dashboardView.post { dashboardView.loadUrl("file:///android_asset/index.html") }
     }
 
     private fun showRouterLogin() {
-        val loginView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    CookieManager.getInstance().flush()
-                }
-            }
-            loadUrl(base)
+        if (routerSessionView.parent is ViewGroup) {
+            (routerSessionView.parent as ViewGroup).removeView(routerSessionView)
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("ورود به پنل مودم")
-            .setMessage("در صورت نیاز، داخل پنل مودم وارد شوید. این برنامه فقط وضعیت را می‌خواند.")
-            .setView(loginView)
+            .setMessage("در همین نشست پایدار وارد پنل مودم شوید؛ درخواست‌های خواندنی بعدی نیز از همین نشست استفاده می‌کنند.")
+            .setView(routerSessionView)
             .setPositiveButton("بازگشت به پایش") { d, _ ->
                 CookieManager.getInstance().flush()
                 d.dismiss()
-                webView.evaluateJavascript("window.refreshAfterNativeLogin && window.refreshAfterNativeLogin()", null)
+                dashboardView.evaluateJavascript("window.refreshAfterNativeLogin && window.refreshAfterNativeLogin()", null)
             }
             .setNegativeButton("بستن", null)
             .create()
-        dialog.setOnDismissListener { loginView.destroy() }
+        dialog.setOnDismissListener {
+            if (routerSessionView.parent is ViewGroup) {
+                (routerSessionView.parent as ViewGroup).removeView(routerSessionView)
+            }
+            if (!isFinishing && !isDestroyed) {
+                root.addView(routerSessionView, LinearLayout.LayoutParams(1, 1))
+            }
+        }
         dialog.show()
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94).toInt(), (resources.displayMetrics.heightPixels * 0.82).toInt())
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94).toInt(),
+            (resources.displayMetrics.heightPixels * 0.82).toInt()
+        )
+        if (routerSessionView.url.isNullOrBlank()) routerSessionView.loadUrl(base)
     }
 
-    inner class RouterBridge {
+    inner class DashboardBridge {
         @JavascriptInterface
         fun getLocal(pathAndQuery: String, requestId: String) {
             if (!allowed.contains(pathAndQuery)) {
                 deliver(requestId, 403, "", false, false)
                 return
             }
-            executor.execute {
-                var connection: HttpURLConnection? = null
-                var hasCookie = false
-                var redirectedToLogin = false
-                try {
-                    val cookie = CookieManager.getInstance().getCookie(base)
-                    hasCookie = !cookie.isNullOrBlank()
-                    connection = (URL(base + pathAndQuery).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 7000
-                        readTimeout = 9000
-                        instanceFollowRedirects = false
-                        setRequestProperty("Accept", "application/xml,text/xml,*/*")
-                        cookie?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
-                    }
-                    val status = connection.responseCode
-                    val location = connection.getHeaderField("Location").orEmpty()
-                    redirectedToLogin = location.contains("login", ignoreCase = true) ||
-                        location.contains("auth", ignoreCase = true)
-                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                    val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(1_000_000) } ?: ""
-                    deliver(requestId, status, body, hasCookie, redirectedToLogin)
-                } catch (_: Exception) {
-                    deliver(requestId, 0, "", hasCookie, redirectedToLogin)
-                } finally {
-                    connection?.disconnect()
+            runOnUiThread {
+                if (!routerPageReady) {
+                    deliver(requestId, 0, "", false, false)
+                    return@runOnUiThread
                 }
+                val safeUrl = JSONObject.quote(base + pathAndQuery)
+                val safeId = JSONObject.quote(requestId)
+                val script = """
+                    (async function() {
+                      try {
+                        const response = await fetch($safeUrl, {
+                          method: 'GET', credentials: 'include', cache: 'no-store'
+                        });
+                        const body = (await response.text()).slice(0, 1000000);
+                        const finalUrl = window.location.href.toLowerCase();
+                        const login = /login|auth|signin/.test(finalUrl);
+                        SadiRouterSession.complete($safeId, response.status, body, login);
+                      } catch (_) {
+                        SadiRouterSession.complete($safeId, 0, '', false);
+                      }
+                    })();
+                """.trimIndent()
+                routerSessionView.evaluateJavascript(script, null)
             }
         }
     }
 
-    private fun deliver(id: String, status: Int, body: String, hasCookie: Boolean, redirectedToLogin: Boolean) {
-        val safeId = org.json.JSONObject.quote(id)
-        val safeBody = org.json.JSONObject.quote(body)
-        val cookieFlag = if (hasCookie) "true" else "false"
-        val loginFlag = if (redirectedToLogin) "true" else "false"
+    inner class RouterSessionBridge {
+        @JavascriptInterface
+        fun complete(requestId: String, status: Int, body: String, loginRedirect: Boolean) {
+            val cookiePresent = !CookieManager.getInstance().getCookie(base).isNullOrBlank()
+            deliver(requestId, status, body, cookiePresent, loginRedirect)
+        }
+    }
+
+    private fun deliver(id: String, status: Int, body: String, cookiePresent: Boolean, loginRedirect: Boolean) {
+        val safeId = JSONObject.quote(id)
+        val safeBody = JSONObject.quote(body)
+        val cookieFlag = cookiePresent.toString()
+        val loginFlag = loginRedirect.toString()
         runOnUiThread {
-            if (::webView.isInitialized) {
-                webView.evaluateJavascript("window.onNativeRouterResponse($safeId,$status,$safeBody,$cookieFlag,$loginFlag)", null)
+            if (::dashboardView.isInitialized) {
+                dashboardView.evaluateJavascript(
+                    "window.onNativeRouterResponse($safeId,$status,$safeBody,$cookieFlag,$loginFlag)", null
+                )
             }
         }
     }
 
     override fun onDestroy() {
-        if (::webView.isInitialized) webView.destroy()
-        executor.shutdownNow()
+        if (::dashboardView.isInitialized) dashboardView.destroy()
+        if (::routerSessionView.isInitialized) routerSessionView.destroy()
         super.onDestroy()
     }
 }
