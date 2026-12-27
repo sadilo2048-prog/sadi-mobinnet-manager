@@ -1,0 +1,31 @@
+/* Native Android transport: only the fixed GET allowlist is routed through Kotlin. */
+(() => {
+  if (!window.SadiRouter) return;
+  const pending = new Map();
+  let sequence = 0;
+  window.onNativeRouterResponse = (id, status, body) => {
+    const resolve = pending.get(id);
+    if (!resolve) return;
+    pending.delete(id);
+    if (!status) { resolve(null); return; }
+    resolve({ status, body });
+  };
+  const nativeFetch = (url) => new Promise((resolve, reject) => {
+    const id = "sadi-" + (++sequence);
+    pending.set(id, result => {
+      if (!result) { reject(new TypeError("Native router request failed")); return; }
+      resolve(new Response(result.body, { status: result.status }));
+    });
+    try { window.SadiRouter.getLocal(url.pathname + url.search, id); }
+    catch (_) { pending.delete(id); reject(new TypeError("Native bridge unavailable")); }
+  });
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const raw = typeof input === "string" ? input : input.url;
+    let url;
+    try { url = new URL(raw, window.location.href); } catch (_) { return originalFetch(input, init); }
+    if (url.origin === "http://192.168.1.1" && String(init.method || "GET").toUpperCase() === "GET") return nativeFetch(url);
+    return originalFetch(input, init);
+  };
+  window.refreshAfterNativeLogin = () => document.getElementById("refresh-btn")?.click();
+})();
