@@ -330,7 +330,8 @@ class MainActivity : Activity() {
             val key = it.next()
             when (val v = obj.opt(key)) {
                 is JSONObject -> flatten(v, out)
-                is JSONArray, JSONObject.NULL -> Unit
+                is JSONArray -> Unit
+                JSONObject.NULL -> Unit
                 null -> Unit
                 else -> out[normalize(key)] = v.toString()
             }
