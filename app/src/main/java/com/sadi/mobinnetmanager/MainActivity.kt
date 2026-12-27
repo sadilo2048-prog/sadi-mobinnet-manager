@@ -273,6 +273,7 @@ class MainActivity : Activity() {
         // Give the router WebView a real, full-size viewport so login inputs can receive focus.
         val loginContainer = FrameLayout(this).apply {
             isFocusable = false
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             addView(router, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -286,7 +287,7 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle("ورود به پنل مودم")
             .setMessage("در پنجره زیر وارد پنل مودم شوید. دریافت اطلاعات بعدی از همین نشست استفاده می‌کند.")
-            .setView(loginContainer, dp(8), dp(4), dp(8), dp(4))
+            .setView(loginContainer)
             .setPositiveButton("بازگشت به برنامه") { d, _ -> d.dismiss() }
             .setNegativeButton("بستن", null)
             .create()
