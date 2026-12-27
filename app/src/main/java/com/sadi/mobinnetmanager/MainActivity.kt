@@ -89,7 +89,7 @@ class MainActivity : Activity() {
         "وضعیت سیم‌کارت" to listOf("SIM_STATUS", "SIM_STATE"),
         "اپراتور / PLMN" to listOf("INTERPLMN", "PLMN", "OPERATOR"),
         "APN" to listOf("APN"),
-        "IP اینترنت" to listOf("WAN_IP", "IP_ADDRESS", "IP"),
+        "IP اینترنت" to listOf("IPADDR", "WAN_IP", "IP_ADDRESS", "IP"),
         "سرعت دانلود" to listOf("DOWNLOAD_SPEED", "DL_RATE", "DOWNLINK"),
         "سرعت آپلود" to listOf("UPLOAD_SPEED", "UL_RATE", "UPLINK"),
         "نسخه نرم‌افزار" to listOf("FIRMWARE_VERSION", "FW_VERSION", "SOFTWARE_VERSION")
@@ -425,7 +425,9 @@ class MainActivity : Activity() {
                         }
                     }
                     "فرکانس دانلود", "فرکانس آپلود" -> "$found MHz"
-                    "RSRP", "RSRQ", "RSSI" -> "$found dBm"
+                    "RSRP", "RSSI" -> "$found dBm"
+                    "RSRQ", "SINR / CINR" -> "$found dB"
+                    "TX Power" -> "$found dBm"
                     "PCI", "EARFCN" -> found
                     else -> found
                 }
