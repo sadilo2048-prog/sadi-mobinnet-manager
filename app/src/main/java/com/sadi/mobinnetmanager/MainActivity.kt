@@ -82,7 +82,11 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    CookieManager.getInstance().flush()
+                }
+            }
             loadUrl(base)
         }
         val dialog = AlertDialog.Builder(this)
@@ -90,6 +94,7 @@ class MainActivity : Activity() {
             .setMessage("در صورت نیاز، داخل پنل مودم وارد شوید. این برنامه فقط وضعیت را می‌خواند.")
             .setView(loginView)
             .setPositiveButton("بازگشت به پایش") { d, _ ->
+                CookieManager.getInstance().flush()
                 d.dismiss()
                 webView.evaluateJavascript("window.refreshAfterNativeLogin && window.refreshAfterNativeLogin()", null)
             }
@@ -104,28 +109,33 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun getLocal(pathAndQuery: String, requestId: String) {
             if (!allowed.contains(pathAndQuery)) {
-                deliver(requestId, 403, "")
+                deliver(requestId, 403, "", false, false)
                 return
             }
             executor.execute {
                 var connection: HttpURLConnection? = null
+                var hasCookie = false
+                var redirectedToLogin = false
                 try {
+                    val cookie = CookieManager.getInstance().getCookie(base)
+                    hasCookie = !cookie.isNullOrBlank()
                     connection = (URL(base + pathAndQuery).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
                         connectTimeout = 7000
                         readTimeout = 9000
                         instanceFollowRedirects = false
                         setRequestProperty("Accept", "application/xml,text/xml,*/*")
-                        CookieManager.getInstance().getCookie(base)?.takeIf { it.isNotBlank() }?.let {
-                            setRequestProperty("Cookie", it)
-                        }
+                        if (hasCookie) setRequestProperty("Cookie", cookie)
                     }
                     val status = connection.responseCode
+                    val location = connection.getHeaderField("Location").orEmpty()
+                    redirectedToLogin = location.contains("login", ignoreCase = true) ||
+                        location.contains("auth", ignoreCase = true)
                     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
                     val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(1_000_000) } ?: ""
-                    deliver(requestId, status, body)
+                    deliver(requestId, status, body, hasCookie, redirectedToLogin)
                 } catch (_: Exception) {
-                    deliver(requestId, 0, "")
+                    deliver(requestId, 0, "", hasCookie, redirectedToLogin)
                 } finally {
                     connection?.disconnect()
                 }
@@ -133,12 +143,14 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun deliver(id: String, status: Int, body: String) {
+    private fun deliver(id: String, status: Int, body: String, hasCookie: Boolean, redirectedToLogin: Boolean) {
         val safeId = org.json.JSONObject.quote(id)
         val safeBody = org.json.JSONObject.quote(body)
+        val cookieFlag = if (hasCookie) "true" else "false"
+        val loginFlag = if (redirectedToLogin) "true" else "false"
         runOnUiThread {
             if (::webView.isInitialized) {
-                webView.evaluateJavascript("window.onNativeRouterResponse($safeId,$status,$safeBody)", null)
+                webView.evaluateJavascript("window.onNativeRouterResponse($safeId,$status,$safeBody,$cookieFlag,$loginFlag)", null)
             }
         }
     }
