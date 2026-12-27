@@ -20,6 +20,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -204,6 +205,7 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageReady = url?.startsWith(base) == true
                     runOnUiThread {
+                        if (pageReady) installKeyboardBridge()
                         setValue("وضعیت مودم", if (pageReady) "پنل مودم بارگذاری شد" else "هدایت به مسیر دیگر")
                         setValue("وضعیت نشست", if (pageReady) "صفحه باز شد؛ اعتبار ورود هنوز بررسی نشده" else "در انتظار ورود")
                     }
@@ -308,7 +310,31 @@ class MainActivity : Activity() {
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         router.requestFocus()
+        installKeyboardBridge()
         if (router.url.isNullOrBlank()) router.loadUrl(base)
+    }
+
+    // Forward DOM text-field focus to Android's IME without reading or logging field contents.
+    private fun installKeyboardBridge() {
+        if (!::router.isInitialized) return
+        val js = """
+            (function() {
+              if (window.__sadiImeHookInstalled) return;
+              window.__sadiImeHookInstalled = true;
+              document.addEventListener('focusin', function(event) {
+                var el = event.target;
+                if (!el || !el.matches) return;
+                if (el.matches('input:not([type="hidden"]), textarea, [contenteditable="true"], [role="textbox"]')) {
+                  setTimeout(function() {
+                    try {
+                      if (window.SadiNative && SadiNative.requestKeyboard) SadiNative.requestKeyboard();
+                    } catch (_) {}
+                  }, 80);
+                }
+              }, true);
+            })();
+        """.trimIndent()
+        router.evaluateJavascript(js, null)
     }
 
     private fun startReading() {
@@ -470,6 +496,21 @@ class MainActivity : Activity() {
     }
 
     inner class RouterBridge {
+        @JavascriptInterface
+        fun requestKeyboard() {
+            runOnUiThread {
+                if (!::router.isInitialized || isFinishing || isDestroyed) return@runOnUiThread
+                router.requestFocusFromTouch()
+                router.requestFocus()
+                mainHandler.postDelayed({
+                    if (!isFinishing && !isDestroyed) {
+                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                        imm.showSoftInput(router, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }, 120L)
+            }
+        }
+
         @JavascriptInterface
         fun inspectionComplete(result: String) {
             runOnUiThread {
