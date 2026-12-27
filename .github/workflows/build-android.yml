@@ -1,4 +1,5 @@
 name: Build SADI Mobinnet Android APK
+# Login IME bridge validation build
 on:
   push:
     branches: [rewrite/native-android-v2, fix/keyboard-units-readonly-2026-12-27, feature/firmware-cell-discovery-2026-12-28, fix/login-ime-bridge-2026-12-28]
