@@ -59,6 +59,13 @@ class MainActivity : Activity() {
         }
         header.addView(title, LinearLayout.LayoutParams(0, 48, 1f))
         header.addView(login, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48))
+        val pageStatus = TextView(this).apply {
+            text = "در حال بارگذاری داشبورد…"
+            setTextColor(Color.rgb(226, 203, 125))
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(8, 8, 8, 8)
+        }
         webView = WebView(this).apply {
             setBackgroundColor(Color.rgb(9, 9, 9))
             settings.javaScriptEnabled = true
@@ -68,14 +75,29 @@ class MainActivity : Activity() {
             settings.allowContentAccess = false
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    pageStatus.visibility = android.view.View.GONE
+                }
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    error: android.webkit.WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        pageStatus.visibility = android.view.View.VISIBLE
+                        pageStatus.text = "بارگذاری داشبورد ناموفق بود؛ برنامه را ببندید و دوباره باز کنید."
+                    }
+                }
+            }
             addJavascriptInterface(RouterBridge(), "SadiRouter")
             clearCache(true)
-            loadUrl("file:///android_asset/index.html")
         }
         root.addView(header)
+        root.addView(pageStatus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        webView.post { webView.loadUrl("file:///android_asset/index.html") }
     }
 
     private fun showRouterLogin() {
