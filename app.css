@@ -8,9 +8,18 @@
 .bands-panel{margin-top:15px;padding:20px 22px}.hint{font-size:11px;color:var(--muted);line-height:1.9}.band-list{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}.band-chip{border:1px solid #d4af3755;border-radius:10px;padding:9px 15px;color:#e8d28b;background:#d4af370c;font-size:12px;direction:ltr}.empty-state{font-size:11px;color:var(--muted)}.diagnostics{margin-top:15px;padding:15px 20px}.diagnostics summary{cursor:pointer;color:#d9c47d;font-size:12px}.diagnostics p{font-size:11px;color:var(--muted);line-height:1.9}.endpoint-log{font:10px monospace;color:#aaa;direction:ltr;text-align:left;overflow-wrap:anywhere}.endpoint-log div{padding:4px 0;border-bottom:1px solid #ffffff0b}footer{text-align:center;color:#777;font-size:10px;padding:22px}footer span{color:var(--gold);margin:0 5px}
 @media(max-width:760px){.shell{margin:18px auto;padding:0 13px 24px}.topbar{padding:0 14px}.hero{padding:21px;align-items:flex-start;flex-direction:column}.hero-actions{text-align:right;width:100%}.status-grid{grid-template-columns:1fr 1fr;gap:10px}.status-card{padding:16px;min-height:165px}.status-card:last-child{grid-column:span 2}.content-grid{grid-template-columns:1fr;gap:10px}.big-value{font-size:27px}.hero h1{font-size:22px}}
 @media(max-width:360px){.status-grid{grid-template-columns:1fr}.status-card:last-child{grid-column:auto}.mode-pill{font-size:9px;padding:6px 8px}}
-.diagnostic-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 12px}
-.secondary-btn{font-family:inherit;font-size:11px;font-weight:700;color:#e8d28b;background:#d4af3712;border:1px solid #d4af3766;border-radius:10px;padding:9px 14px;cursor:pointer}
-.secondary-btn:disabled{opacity:.55;cursor:wait}
-#copy-status{font-size:10px;color:#9bd7ad}
-
-/* Accessible status and copy control for safe diagnostics. */
+/* Standalone elevated copy control */
+.copy-control{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:18px 0 12px;padding:4px 2px}
+.copy-btn{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;min-height:58px;min-width:min(100%,290px);padding:13px 22px;border:1px solid #f3d779;border-radius:16px;background:linear-gradient(145deg,#f5dc8c 0%,#d4af37 48%,#98701b 100%);color:#171208;font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 10px 0 #65470f,0 15px 26px #0009,0 0 24px #d4af3726,inset 0 2px 2px #fff9,inset 0 -3px 6px #76520c66;transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
+.copy-btn:hover{filter:brightness(1.08);transform:translateY(-2px);box-shadow:0 12px 0 #65470f,0 19px 30px #000a,0 0 30px #d4af3740,inset 0 2px 2px #fff9}
+.copy-btn:active{transform:translateY(5px);box-shadow:0 3px 0 #65470f,0 7px 13px #0009,inset 0 2px 5px #76520c66}
+.copy-btn:disabled{opacity:.7;cursor:wait;transform:none}
+.copy-icon{font-size:21px;line-height:1;text-shadow:0 1px #fff8}
+.copy-arrow{font-size:18px;opacity:.7}
+#copy-status{font-size:11px;color:#a8e4b7;min-height:22px;display:inline-flex;align-items:center}
+.diagnostics{margin-top:8px;padding:17px 20px}
+.diagnostics summary{cursor:pointer;color:#d9c47d;font-size:12px}
+.diagnostics p{font-size:11px;color:var(--muted);line-height:1.9}
+.endpoint-log{font:10px monospace;color:#aaa;direction:ltr;text-align:left;overflow-wrap:anywhere}
+.endpoint-log div{padding:4px 0;border-bottom:1px solid #ffffff0b}
+@media(max-width:520px){.copy-control{align-items:stretch}.copy-btn{width:100%;min-width:0}.copy-control #copy-status{padding:0 4px}}
