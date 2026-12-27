@@ -68,7 +68,7 @@
     area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();
     const copied=document.execCommand("copy");area.remove();if(!copied)throw new Error("clipboard unavailable");
    }
-   status.textContent="گزارش امن کپی شد.";
+   status.textContent="گزارش عیب‌یابی با موفقیت کپی شد.";
   }catch(_){status.textContent="کپی خودکار ممکن نشد؛ مرورگر اجازه دسترسی به کلیپ‌بورد نداد.";}
   finally{btn.disabled=false;}
  }
