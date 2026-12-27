@@ -11,7 +11,7 @@
  ["سرعت و ترافیک","/cgi-bin/throughput.cgi?Command=getThroughput"]
  ];
  const $=id=>document.getElementById(id), log=[];
- const DIAGNOSTIC_BUILD="2026.12.27-diag2";
+ const DIAGNOSTIC_BUILD="2026.12.27-diag3";
  const put=(id,v)=>{const e=$(id);if(e&&v!==undefined&&v!==null&&String(v).trim()!=="")e.textContent=String(v);};
  function parseXml(body){
   if(!body||!body.trim())return null;
@@ -32,9 +32,8 @@
     const login=r.headers.get("X-Sadi-Login-Redirect")==="true";
     const bridgeHeader=r.headers.has("X-Sadi-Cookie-Present");
     const state=!bridgeHeader?"HTTP 303 — پاسخ تشخیصی پل اندروید دریافت نشد؛ وضعیت نسخه/پل در سربرگ گزارش آمده است.":
-      login?"HTTP 303 — مودم مسیر ورود را برگرداند؛ نشست ورود معتبر نیست یا پذیرفته نشده است.":
-      cookie?"HTTP 303 — کوکی نشست وجود دارد، اما مودم درخواست را به مسیر دیگری هدایت کرد.":
-      "HTTP 303 — کوکی نشست به درخواست نرسیده است؛ ابتدا از دکمه «ورود به مودم» وارد شوید.";
+      (login?"مودم مسیر ورود را برگرداند. ":"مودم به مسیر دیگری هدایت کرد. ")+
+      (cookie?"کوکی نشست همراه درخواست ارسال شده بود؛ بااین‌حال مودم آن را برای این درخواست نپذیرفت یا نشست کامل نیست.":"هیچ کوکی نشستی همراه درخواست ارسال نشده بود؛ ورود در پنل مودم و ذخیره نشست را بررسی می‌کنیم.");
     logLine(label,state);return{};
    }
    if(!r.ok){logLine(label,"خطای HTTP "+r.status);return{};}
