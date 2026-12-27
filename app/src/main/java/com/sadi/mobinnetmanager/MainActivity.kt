@@ -3,36 +3,72 @@ package com.sadi.mobinnetmanager
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
-    private lateinit var dashboardView: WebView
-    private lateinit var routerSessionView: WebView
-    private lateinit var root: LinearLayout
-    private lateinit var pageStatus: TextView
-    private var routerPageReady = false
     private val base = "http://192.168.1.1"
-    private val allowed = setOf(
-        "/cgi-bin/topicons.cgi?Command=getTopIcons",
-        "/cgi-bin/systeminfo.cgi?Command=GetSetting",
-        "/cgi-bin/wirelessstatus.cgi?Command=GetWireless",
-        "/cgi-bin/laninfo.cgi?Command=getLocalNetworkStatusASP",
-        "/cgi-bin/laninfo.cgi?Command=getLocalNetworkLinkStatus",
-        "/cgi-bin/pdn_info.cgi?Command=getPDNInfo",
-        "/cgi-bin/throughput.cgi?Command=getThroughput"
+    private val endpoints = listOf(
+        "سیگنال و آیکون‌ها" to "/cgi-bin/topicons.cgi?Command=getTopIcons",
+        "اطلاعات سیستم" to "/cgi-bin/systeminfo.cgi?Command=GetSetting",
+        "وضعیت LTE و Wi-Fi" to "/cgi-bin/wirelessstatus.cgi?Command=GetWireless",
+        "وضعیت شبکه محلی" to "/cgi-bin/laninfo.cgi?Command=getLocalNetworkStatusASP",
+        "وضعیت لینک LAN" to "/cgi-bin/laninfo.cgi?Command=getLocalNetworkLinkStatus",
+        "اطلاعات اینترنت و APN" to "/cgi-bin/pdn_info.cgi?Command=getPDNInfo",
+        "سرعت و ترافیک" to "/cgi-bin/throughput.cgi?Command=getThroughput"
+    )
+    private val values = linkedMapOf<String, TextView>()
+    private val logs = mutableListOf<String>()
+    private lateinit var root: LinearLayout
+    private lateinit var router: WebView
+    private lateinit var status: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var readButton: Button
+    private var pageReady = false
+    private var reading = false
+    private var index = 0
+
+    private val fieldAliases = linkedMapOf(
+        "RSRP" to listOf("RSRP", "LTE_RSRP"),
+        "RSRQ" to listOf("RSRQ", "LTE_RSRQ"),
+        "SINR / CINR" to listOf("SINR", "CINR", "LTE_SINR"),
+        "RSSI" to listOf("RSSI", "LTE_RSSI"),
+        "Cell ID" to listOf("CELL_ID", "CELLID", "LTE_CELL_ID", "ECI"),
+        "eNB ID" to listOf("ENB_ID", "ENODEB_ID", "ENBID"),
+        "PCI" to listOf("PCI", "LTE_PCI"),
+        "EARFCN" to listOf("EARFCN", "LTE_EARFCN"),
+        "باند" to listOf("LTE_BAND", "BAND", "BAND_NAME"),
+        "پهنای باند" to listOf("BANDWIDTH", "LTE_BANDWIDTH"),
+        "CQI" to listOf("CQI", "LTE_CQI"),
+        "TX Power" to listOf("TX_POWER", "TXPOWER"),
+        "تجمیع فرکانس CA" to listOf("CA", "CA_STATUS", "SCC"),
+        "وضعیت سیم‌کارت" to listOf("SIM_STATUS", "SIM_STATE"),
+        "اپراتور / PLMN" to listOf("PLMN", "OPERATOR"),
+        "APN" to listOf("APN"),
+        "IP اینترنت" to listOf("WAN_IP", "IP_ADDRESS", "IP"),
+        "سرعت دانلود" to listOf("DOWNLOAD_SPEED", "DL_RATE", "DOWNLINK"),
+        "سرعت آپلود" to listOf("UPLOAD_SPEED", "UL_RATE", "UPLINK"),
+        "نسخه نرم‌افزار" to listOf("FIRMWARE_VERSION", "FW_VERSION", "SOFTWARE_VERSION")
     )
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -45,57 +81,62 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(9, 9, 9))
         }
         val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(14))
+            setBackgroundColor(Color.rgb(22, 20, 15))
+        }
+        header.addView(label("SADI MOBINNET MANAGER", 18f, GOLD, true))
+        header.addView(label("پایش بومی اندروید • فقط خواندنی", 12f, MUTED))
+        root.addView(header)
+
+        val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(14, 8, 14, 8)
-            setBackgroundColor(Color.rgb(20, 19, 15))
+            setPadding(dp(12), dp(10), dp(12), dp(4))
         }
-        val title = TextView(this).apply {
-            text = "SADI  |  اتصال فقط‌خواندنی"
-            setTextColor(Color.rgb(226, 203, 125))
-            textSize = 13f
+        val login = makeButton("ورود به مودم")
+        login.setOnClickListener { showLogin() }
+        readButton = makeButton("دریافت اطلاعات")
+        readButton.setOnClickListener { startReading() }
+        actions.addView(login, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+        actions.addView(readButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+        root.addView(actions)
+
+        status = label("برای شروع، وارد پنل مودم شوید.", 13f, GOLD).apply {
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
-        val login = Button(this).apply {
-            text = "ورود به مودم"
-            setOnClickListener { showRouterLogin() }
+        root.addView(status)
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = endpoints.size
+            visibility = View.GONE
         }
-        header.addView(title, LinearLayout.LayoutParams(0, 48, 1f))
-        header.addView(login, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48))
-        pageStatus = TextView(this).apply {
-            text = "در حال بارگذاری داشبورد…"
-            setTextColor(Color.rgb(226, 203, 125))
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(8, 8, 8, 8)
+        root.addView(progress, LinearLayout.LayoutParams(-1, dp(4)))
+
+        val scroll = ScrollView(this)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(24))
         }
-        dashboardView = WebView(this).apply {
-            setBackgroundColor(Color.rgb(9, 9, 9))
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
-            settings.allowFileAccess = true
-            settings.allowContentAccess = false
-            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    pageStatus.visibility = View.GONE
-                }
-                override fun onReceivedError(
-                    view: WebView?, request: android.webkit.WebResourceRequest?,
-                    error: android.webkit.WebResourceError?
-                ) {
-                    if (request?.isForMainFrame == true) {
-                        pageStatus.visibility = View.VISIBLE
-                        pageStatus.text = "بارگذاری داشبورد ناموفق بود؛ برنامه را ببندید و دوباره باز کنید."
-                    }
-                }
-            }
-            addJavascriptInterface(DashboardBridge(), "SadiRouter")
-            clearCache(true)
+        body.addView(section("وضعیت ارتباط"))
+        body.addView(card(listOf("وضعیت مودم", "وضعیت نشست", "آخرین بررسی")))
+        body.addView(section("اطلاعات شبکه و سیگنال"))
+        body.addView(card(fieldAliases.keys.toList()))
+        body.addView(section("گزارش درخواست‌ها"))
+        val logCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setBackgroundColor(CARD)
         }
-        CookieManager.getInstance().setAcceptCookie(true)
-        routerSessionView = WebView(this).apply {
+        values["گزارش"] = label("هنوز گزارشی ثبت نشده است.", 12f, MUTED)
+        logCard.addView(values["گزارش"])
+        body.addView(logCard)
+        val copy = makeButton("کپی گزارش امن عیب‌یابی")
+        copy.setOnClickListener { copyReport() }
+        body.addView(copy, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+
+        router = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
@@ -105,113 +146,229 @@ class MainActivity : Activity() {
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    routerPageReady = url?.startsWith(base) == true
-                    CookieManager.getInstance().flush()
-                }
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    routerPageReady = false
+                    pageReady = false
+                    runOnUiThread { setValue("وضعیت مودم", "در حال باز کردن پنل") }
+                }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    pageReady = url?.startsWith(base) == true
+                    runOnUiThread {
+                        setValue("وضعیت مودم", if (pageReady) "پنل مودم بارگذاری شد" else "هدایت به مسیر دیگر")
+                        setValue("وضعیت نشست", if (pageReady) "صفحه باز شد؛ اعتبار ورود هنوز بررسی نشده" else "در انتظار ورود")
+                    }
+                }
+                override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                    if (request?.isForMainFrame == true) {
+                        pageReady = false
+                        runOnUiThread { status.text = "صفحه مودم باز نشد؛ اتصال Wi-Fi به مودم را بررسی کنید." }
+                    }
                 }
             }
-            addJavascriptInterface(RouterSessionBridge(), "SadiRouterSession")
+            addJavascriptInterface(RouterBridge(), "SadiNative")
         }
-        root.addView(header)
-        root.addView(pageStatus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(dashboardView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
-        dashboardView.post { dashboardView.loadUrl("file:///android_asset/index.html") }
+        root.addView(router, LinearLayout.LayoutParams(1, 1))
+        setValue("وضعیت مودم", "هنوز متصل نشده")
+        setValue("وضعیت نشست", "ورود انجام نشده")
+        setValue("آخرین بررسی", "—")
     }
 
-    private fun showRouterLogin() {
-        if (routerSessionView.parent is ViewGroup) {
-            (routerSessionView.parent as ViewGroup).removeView(routerSessionView)
+    private fun label(s: String, size: Float, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = s
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
+
+    private fun section(s: String) = label(s, 14f, GOLD, true).apply {
+        setPadding(dp(4), dp(16), dp(4), dp(9))
+    }
+
+    private fun makeButton(s: String) = Button(this).apply {
+        text = s
+        isAllCaps = false
+        textSize = 13f
+        setTextColor(Color.rgb(22, 18, 8))
+        setBackgroundColor(GOLD)
+    }
+
+    private fun card(names: List<String>): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setBackgroundColor(CARD)
+        }
+        names.forEachIndexed { i, name ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(10), 0, dp(10))
+            }
+            row.addView(label(name, 12f, MUTED), LinearLayout.LayoutParams(0, -2, 1f))
+            val v = label("—", 13f, TEXT, true).apply { gravity = Gravity.END }
+            values[name] = v
+            row.addView(v, LinearLayout.LayoutParams(0, -2, 1f))
+            box.addView(row)
+            if (i != names.lastIndex) box.addView(View(this).apply {
+                setBackgroundColor(Color.rgb(54, 50, 40))
+            }, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+        return box
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun setValue(k: String, v: String) { values[k]?.text = v }
+
+    private fun showLogin() {
+        (router.parent as? ViewGroup)?.removeView(router)
         val dialog = AlertDialog.Builder(this)
             .setTitle("ورود به پنل مودم")
-            .setMessage("در همین نشست پایدار وارد پنل مودم شوید؛ درخواست‌های خواندنی بعدی نیز از همین نشست استفاده می‌کنند.")
-            .setView(routerSessionView)
-            .setPositiveButton("بازگشت به پایش") { d, _ ->
-                CookieManager.getInstance().flush()
-                d.dismiss()
-                dashboardView.evaluateJavascript("window.refreshAfterNativeLogin && window.refreshAfterNativeLogin()", null)
-            }
+            .setMessage("در پنجره زیر وارد پنل مودم شوید. دریافت اطلاعات بعدی از همین نشست استفاده می‌کند.")
+            .setView(router)
+            .setPositiveButton("بازگشت به برنامه") { d, _ -> d.dismiss() }
             .setNegativeButton("بستن", null)
             .create()
         dialog.setOnDismissListener {
-            if (routerSessionView.parent is ViewGroup) {
-                (routerSessionView.parent as ViewGroup).removeView(routerSessionView)
-            }
-            if (!isFinishing && !isDestroyed) {
-                root.addView(routerSessionView, LinearLayout.LayoutParams(1, 1))
-            }
+            (router.parent as? ViewGroup)?.removeView(router)
+            if (!isFinishing && !isDestroyed) root.addView(router, LinearLayout.LayoutParams(1, 1))
         }
         dialog.show()
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.94).toInt(),
-            (resources.displayMetrics.heightPixels * 0.82).toInt()
-        )
-        if (routerSessionView.url.isNullOrBlank()) routerSessionView.loadUrl(base)
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * .94f).toInt(),
+            (resources.displayMetrics.heightPixels * .78f).toInt())
+        if (router.url.isNullOrBlank()) router.loadUrl(base)
     }
 
-    inner class DashboardBridge {
+    private fun startReading() {
+        if (reading) return
+        if (!pageReady) {
+            status.text = "ابتدا ورود به مودم را بزنید و صفحه پنل را باز کنید."
+            return
+        }
+        reading = true
+        index = 0
+        logs.clear()
+        progress.progress = 0
+        progress.visibility = View.VISIBLE
+        readButton.isEnabled = false
+        status.text = "در حال دریافت اطلاعات؛ درخواست‌ها به‌ترتیب اجرا می‌شوند."
+        requestNext()
+    }
+
+    private fun requestNext() {
+        if (index >= endpoints.size) {
+            reading = false
+            progress.visibility = View.GONE
+            readButton.isEnabled = true
+            setValue("آخرین بررسی", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
+            status.text = if (logs.any { it.contains("پاسخ دریافت شد") }) "بررسی تمام شد؛ اطلاعات موجود نمایش داده شد."
+                else "پاسخ قابل استفاده‌ای دریافت نشد؛ گزارش امن را کپی کنید."
+            return
+        }
+        val item = endpoints[index]
+        status.text = "در حال بررسی: " + item.first
+        val quotedUrl = JSONObject.quote(base + item.second)
+        val current = index
+        val js = """
+            (async function() {
+              try {
+                const r = await fetch($quotedUrl, {method:'GET', credentials:'include', cache:'no-store'});
+                const b = (await r.text()).slice(0, 1000000);
+                const login = /login|auth|signin/i.test(r.url || '') || /type\s*=\s*["']password/i.test(b);
+                SadiNative.complete($current, r.status, b, login);
+              } catch(e) { SadiNative.complete($current, 0, '', false); }
+            })();
+        """.trimIndent()
+        router.evaluateJavascript(js, null)
+    }
+
+    inner class RouterBridge {
         @JavascriptInterface
-        fun getLocal(pathAndQuery: String, requestId: String) {
-            if (!allowed.contains(pathAndQuery)) {
-                deliver(requestId, 403, "", false, false)
-                return
-            }
+        fun complete(i: Int, code: Int, body: String, login: Boolean) {
             runOnUiThread {
-                if (!routerPageReady) {
-                    deliver(requestId, 0, "", false, false)
-                    return@runOnUiThread
+                if (!reading || i != index || i !in endpoints.indices) return@runOnUiThread
+                val parsed = if (!login && code in 200..299) parseBody(body) else emptyMap()
+                val message = when {
+                    login -> "به صفحه ورود هدایت شد؛ نشست معتبر تشخیص داده نشد"
+                    code == 0 -> "خطای شبکه یا اجرای درخواست"
+                    code !in 200..299 -> "پاسخ HTTP " + code
+                    parsed.isEmpty() -> "پاسخ HTTP " + code + "؛ داده قابل استخراج نبود"
+                    else -> "پاسخ دریافت شد (HTTP " + code + ")"
                 }
-                val safeUrl = JSONObject.quote(base + pathAndQuery)
-                val safeId = JSONObject.quote(requestId)
-                val script = """
-                    (async function() {
-                      try {
-                        const response = await fetch($safeUrl, {
-                          method: 'GET', credentials: 'include', cache: 'no-store'
-                        });
-                        const body = (await response.text()).slice(0, 1000000);
-                        const finalUrl = response.url.toLowerCase();
-                        const login = /login|auth|signin/.test(finalUrl) || /type=["']password/i.test(body);
-                        SadiRouterSession.complete($safeId, response.status, body, login);
-                      } catch (_) {
-                        SadiRouterSession.complete($safeId, 0, '', false);
-                      }
-                    })();
-                """.trimIndent()
-                routerSessionView.evaluateJavascript(script, null)
+                logs.add(endpoints[i].first + ": " + message)
+                if (parsed.isNotEmpty()) applyValues(parsed)
+                values["گزارش"]?.text = logs.joinToString("\n")
+                progress.progress = i + 1
+                index++
+                requestNext()
             }
         }
     }
 
-    inner class RouterSessionBridge {
-        @JavascriptInterface
-        fun complete(requestId: String, status: Int, body: String, loginRedirect: Boolean) {
-            val cookiePresent = !CookieManager.getInstance().getCookie(base).isNullOrBlank()
-            deliver(requestId, status, body, cookiePresent, loginRedirect)
+    private fun parseBody(body: String): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        if (body.isBlank()) return out
+        try { flatten(JSONObject(body), out) } catch (_: Exception) {
+            try {
+                val arr = JSONArray(body)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    flatten(obj, out)
+                }
+            } catch (_: Exception) { }
+        }
+        val xml = Regex("<([A-Za-z_][A-Za-z0-9_.:-]*)\\b[^>]*>([^<]*)</\\1>", RegexOption.IGNORE_CASE)
+        xml.findAll(body).forEach {
+            val value = it.groupValues[2].trim()
+            if (value.isNotEmpty()) out[normalize(it.groupValues[1])] = value
+        }
+        return out
+    }
+
+    private fun flatten(obj: JSONObject, out: MutableMap<String, String>) {
+        val it = obj.keys()
+        while (it.hasNext()) {
+            val key = it.next()
+            when (val v = obj.opt(key)) {
+                is JSONObject -> flatten(v, out)
+                is JSONArray, JSONObject.NULL -> Unit
+                null -> Unit
+                else -> out[normalize(key)] = v.toString()
+            }
         }
     }
 
-    private fun deliver(id: String, status: Int, body: String, cookiePresent: Boolean, loginRedirect: Boolean) {
-        val safeId = JSONObject.quote(id)
-        val safeBody = JSONObject.quote(body)
-        val cookieFlag = cookiePresent.toString()
-        val loginFlag = loginRedirect.toString()
-        runOnUiThread {
-            if (::dashboardView.isInitialized) {
-                dashboardView.evaluateJavascript(
-                    "window.onNativeRouterResponse($safeId,$status,$safeBody,$cookieFlag,$loginFlag)", null
-                )
-            }
+    private fun normalize(s: String) = s.uppercase(Locale.US).replace(Regex("[^A-Z0-9]"), "")
+
+    private fun applyValues(data: Map<String, String>) {
+        fieldAliases.forEach { entry ->
+            val found = entry.value.firstNotNullOfOrNull { data[normalize(it)]?.takeIf(String::isNotBlank) }
+            if (found != null) values[entry.key]?.text = found
         }
+        setValue("وضعیت مودم", "داده از مودم دریافت شد")
+    }
+
+    private fun copyReport() {
+        val report = buildString {
+            appendLine("SADI Mobinnet Manager — گزارش امن")
+            appendLine("نسخه: Android Native V2")
+            appendLine("زمان: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
+            logs.forEach { appendLine("• " + it) }
+            append("پاسخ خام، مقادیر حساس، کوکی و توکن نشست در این گزارش وجود ندارد.")
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("SADI diagnostic report", report))
+        status.text = "گزارش امن عیب‌یابی کپی شد."
     }
 
     override fun onDestroy() {
-        if (::dashboardView.isInitialized) dashboardView.destroy()
-        if (::routerSessionView.isInitialized) routerSessionView.destroy()
+        if (::router.isInitialized) router.destroy()
         super.onDestroy()
+    }
+
+    companion object {
+        private val GOLD = Color.rgb(212, 175, 55)
+        private val CARD = Color.rgb(25, 24, 20)
+        private val TEXT = Color.rgb(238, 234, 221)
+        private val MUTED = Color.rgb(164, 157, 139)
     }
 }
