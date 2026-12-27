@@ -1,0 +1,17 @@
+name: Hosted runner diagnostic
+on:
+  push:
+    branches: [diagnostic/hosted-runner]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runner-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm runner allocation
+        run: |
+          echo "RUNNER_ALLOCATED"
+          echo "OS=$RUNNER_OS"
+          echo "ARCH=$RUNNER_ARCH"
+          date -u
