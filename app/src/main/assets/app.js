@@ -26,6 +26,14 @@
  async function read(label,path){
   try{
    const r=await fetch(BASE+path,{method:"GET",credentials:"include",cache:"no-store"});
+   if(r.status===303){
+    const cookie=r.headers.get("X-Sadi-Cookie-Present")==="true";
+    const login=r.headers.get("X-Sadi-Login-Redirect")==="true";
+    const state=login?"HTTP 303 — مودم مسیر ورود را برگرداند؛ نشست ورود معتبر نیست یا پذیرفته نشده است.":
+      cookie?"HTTP 303 — کوکی نشست وجود دارد، اما مودم درخواست را به مسیر دیگری هدایت کرد.":
+      "HTTP 303 — کوکی نشست به درخواست نرسیده است؛ ابتدا از دکمه «ورود به مودم» وارد شوید.";
+    logLine(label,state);return{};
+   }
    if(!r.ok){logLine(label,"خطای HTTP "+r.status);return{};}
    const body=await r.text(), parsed=parseXml(body);
    if(!parsed){logLine(label,"پاسخ خالی یا نامعتبر (XML قابل‌خواندن نیست)");return{};}
