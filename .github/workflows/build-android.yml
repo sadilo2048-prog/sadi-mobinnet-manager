@@ -1,7 +1,7 @@
 name: Build SADI Mobinnet Android APK
 on:
   push:
-    branches: [rewrite/native-android-v2]
+    branches: [rewrite/native-android-v2, fix/keyboard-units-readonly-2026-12-27]
   workflow_dispatch:
 permissions:
   contents: read
