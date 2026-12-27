@@ -63,12 +63,14 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(9, 9, 9))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
             settings.allowFileAccess = true
             settings.allowContentAccess = false
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
             addJavascriptInterface(RouterBridge(), "SadiRouter")
+            clearCache(true)
             loadUrl("file:///android_asset/index.html")
         }
         root.addView(header)
