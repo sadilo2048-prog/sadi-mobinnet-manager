@@ -51,10 +51,10 @@ class MainActivity : Activity() {
     private var index = 0
 
     private val fieldAliases = linkedMapOf(
-        "RSRP" to listOf("RSRP", "LTE_RSRP"),
-        "RSRQ" to listOf("RSRQ", "LTE_RSRQ"),
-        "SINR / CINR" to listOf("SINR", "CINR", "LTE_SINR"),
-        "RSSI" to listOf("RSSI", "LTE_RSSI"),
+        "RSRP" to listOf("INTERRSRP", "RSRP", "LTE_RSRP"),
+        "RSRQ" to listOf("INTERRSRQ", "RSRQ", "LTE_RSRQ"),
+        "SINR / CINR" to listOf("INTERSINR", "INTERCINR", "SINR", "CINR", "LTE_SINR"),
+        "RSSI" to listOf("INTERRSSI", "RSSI", "LTE_RSSI"),
         "Cell ID" to listOf("INTERCELLID", "CELL_ID", "CELLID", "LTE_CELL_ID", "ECI"),
         "eNB ID" to listOf("INTERENBID", "ENB_ID", "ENODEB_ID", "ENBID"),
         "PCI" to listOf("INTERPCI", "PCI", "LTE_PCI"),
@@ -63,11 +63,12 @@ class MainActivity : Activity() {
         "پهنای باند" to listOf("INTERBANDWIDTH", "BANDWIDTH", "LTE_BANDWIDTH"),
         "فرکانس دانلود" to listOf("INTERFREQUENCY", "DL_FREQUENCY"),
         "فرکانس آپلود" to listOf("INTERULFREQUENCY", "UL_FREQUENCY"),
-        "RSRP آنتن‌ها" to listOf("INTERRSRP", "RSRP", "LTE_RSRP"),
         "CQI" to listOf("INTERCQI", "CQI", "LTE_CQI"),
         "TX Power" to listOf("INTERTXPWR", "TX_POWER", "TXPOWER"),
         "تجمیع فرکانس CA" to listOf("SCC_PCI", "CA", "CA_STATUS", "SCC"),
         "وضعیت اتصال LTE" to listOf("UE_STATE", "LTE_STATUS", "LTE_BRIDGE_STATUS"),
+        "وضعیت USIM" to listOf("PINDATA", "NOSIMSTATE"),
+        "کیفیت سیگنال" to listOf("SIGALDATA", "SIGALMAP"),
         "وضعیت رومینگ" to listOf("STATUS_ROAM", "ROAMDATA"),
         "وضعیت RRC" to listOf("STATUS_RRC"),
         "IP شبکه محلی مودم" to listOf("IPV4ADDRESS", "LAN_IP"),
@@ -86,7 +87,7 @@ class MainActivity : Activity() {
         "مدت روشن بودن مودم" to listOf("UPTIME"),
         "پروفایل اینترنت" to listOf("PROFILE"),
         "وضعیت سیم‌کارت" to listOf("SIM_STATUS", "SIM_STATE"),
-        "اپراتور / PLMN" to listOf("PLMN", "OPERATOR"),
+        "اپراتور / PLMN" to listOf("INTERPLMN", "PLMN", "OPERATOR"),
         "APN" to listOf("APN"),
         "IP اینترنت" to listOf("WAN_IP", "IP_ADDRESS", "IP"),
         "سرعت دانلود" to listOf("DOWNLOAD_SPEED", "DL_RATE", "DOWNLINK"),
@@ -391,7 +392,10 @@ class MainActivity : Activity() {
                 "PCI" -> data[normalize("SCC_PCI")]
                 "EARFCN" -> data[normalize("SCC_EARFCN")]
                 "پهنای باند" -> data[normalize("SCC_BANDWIDTH")]
-                "RSRP آنتن‌ها" -> data[normalize("SCC_RSRP")]
+                "RSRP" -> data[normalize("SCC_RSRP")]
+                "RSRQ" -> data[normalize("SCC_RSRQ")]
+                "RSSI" -> data[normalize("SCC_RSSI")]
+                "SINR / CINR" -> data[normalize("SCC_CINR")]
                 else -> null
             }
             if (secondary != null && secondary.isNotBlank() && !secondary.equals("NONE", true)) {
@@ -421,7 +425,7 @@ class MainActivity : Activity() {
                         }
                     }
                     "فرکانس دانلود", "فرکانس آپلود" -> "$found MHz"
-                    "RSRP آنتن‌ها" -> "$found dBm"
+                    "RSRP", "RSRQ", "RSSI" -> "$found dBm"
                     "PCI", "EARFCN" -> found
                     else -> found
                 }
