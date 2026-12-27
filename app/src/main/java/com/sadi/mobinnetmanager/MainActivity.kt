@@ -55,15 +55,36 @@ class MainActivity : Activity() {
         "RSRQ" to listOf("RSRQ", "LTE_RSRQ"),
         "SINR / CINR" to listOf("SINR", "CINR", "LTE_SINR"),
         "RSSI" to listOf("RSSI", "LTE_RSSI"),
-        "Cell ID" to listOf("CELL_ID", "CELLID", "LTE_CELL_ID", "ECI"),
-        "eNB ID" to listOf("ENB_ID", "ENODEB_ID", "ENBID"),
-        "PCI" to listOf("PCI", "LTE_PCI"),
-        "EARFCN" to listOf("EARFCN", "LTE_EARFCN"),
-        "باند" to listOf("LTE_BAND", "BAND", "BAND_NAME"),
-        "پهنای باند" to listOf("BANDWIDTH", "LTE_BANDWIDTH"),
-        "CQI" to listOf("CQI", "LTE_CQI"),
-        "TX Power" to listOf("TX_POWER", "TXPOWER"),
-        "تجمیع فرکانس CA" to listOf("CA", "CA_STATUS", "SCC"),
+        "Cell ID" to listOf("INTERCELLID", "CELL_ID", "CELLID", "LTE_CELL_ID", "ECI"),
+        "eNB ID" to listOf("INTERENBID", "ENB_ID", "ENODEB_ID", "ENBID"),
+        "PCI" to listOf("INTERPCI", "PCI", "LTE_PCI"),
+        "EARFCN" to listOf("INTEREARFCN", "EARFCN", "LTE_EARFCN"),
+        "باند" to listOf("INTERBAND", "LTE_BAND", "BAND", "BAND_NAME"),
+        "پهنای باند" to listOf("INTERBANDWIDTH", "BANDWIDTH", "LTE_BANDWIDTH"),
+        "فرکانس دانلود" to listOf("INTERFREQUENCY", "DL_FREQUENCY"),
+        "فرکانس آپلود" to listOf("INTERULFREQUENCY", "UL_FREQUENCY"),
+        "RSRP آنتن‌ها" to listOf("INTERRSRP", "RSRP", "LTE_RSRP"),
+        "CQI" to listOf("INTERCQI", "CQI", "LTE_CQI"),
+        "TX Power" to listOf("INTERTXPWR", "TX_POWER", "TXPOWER"),
+        "تجمیع فرکانس CA" to listOf("SCC_PCI", "CA", "CA_STATUS", "SCC"),
+        "وضعیت اتصال LTE" to listOf("UE_STATE", "LTE_STATUS", "LTE_BRIDGE_STATUS"),
+        "وضعیت رومینگ" to listOf("STATUS_ROAM", "ROAMDATA"),
+        "وضعیت RRC" to listOf("STATUS_RRC"),
+        "IP شبکه محلی مودم" to listOf("IPV4ADDRESS", "LAN_IP"),
+        "IPv6 شبکه محلی" to listOf("IPV6ADDRESS"),
+        "Subnet Mask" to listOf("IPV4NETMASK"),
+        "سرعت لینک LAN" to listOf("SPEED"),
+        "DNS اصلی اینترنت" to listOf("PRIM_DNS"),
+        "DNS جایگزین اینترنت" to listOf("SEC_DNS"),
+        "IPv6 اینترنت" to listOf("IPV6_ADDR"),
+        "DNS اصلی IPv6" to listOf("IPV6_PRI_DNS"),
+        "DNS جایگزین IPv6" to listOf("IPV6_SEC_DNS"),
+        "مدل مودم" to listOf("PRODUCT_MODEL"),
+        "نسخه سخت‌افزار" to listOf("MB_HW_VER"),
+        "نسخه Firmware LTE" to listOf("LTE_FW"),
+        "مدت اتصال LTE" to listOf("LTE_UP_TIME"),
+        "مدت روشن بودن مودم" to listOf("UPTIME"),
+        "پروفایل اینترنت" to listOf("PROFILE"),
         "وضعیت سیم‌کارت" to listOf("SIM_STATUS", "SIM_STATE"),
         "اپراتور / PLMN" to listOf("PLMN", "OPERATOR"),
         "APN" to listOf("APN"),
@@ -234,6 +255,10 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             ))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.62f).toInt()
+            )
         }
 
         val dialog = AlertDialog.Builder(this)
@@ -361,7 +386,20 @@ class MainActivity : Activity() {
 
     private fun applyValues(data: Map<String, String>) {
         fieldAliases.forEach { entry ->
-            val found = entry.value.firstNotNullOfOrNull { data[normalize(it)]?.takeIf(String::isNotBlank) }
+            var found = entry.value.firstNotNullOfOrNull { data[normalize(it)]?.takeIf(String::isNotBlank) }
+            val secondary = when (entry.key) {
+                "PCI" -> data[normalize("SCC_PCI")]
+                "EARFCN" -> data[normalize("SCC_EARFCN")]
+                "پهنای باند" -> data[normalize("SCC_BANDWIDTH")]
+                "RSRP آنتن‌ها" -> data[normalize("SCC_RSRP")]
+                else -> null
+            }
+            if (secondary != null && secondary.isNotBlank() && !secondary.equals("NONE", true)) {
+                found = listOfNotNull(found, secondary).joinToString(" / ")
+            }
+            if (entry.key == "تجمیع فرکانس CA" && found != null) {
+                found = if (found.equals("NONE", true)) "غیرفعال" else "فعال"
+            }
             if (found != null) {
                 val display = when (entry.key) {
                     "سرعت دانلود", "سرعت آپلود" -> {
@@ -376,6 +414,15 @@ class MainActivity : Activity() {
                             )
                         } else "$found (واحد نامشخص)"
                     }
+                    "پهنای باند" -> {
+                        found.split(" / ").joinToString(" / ") { raw ->
+                            val khz = raw.trim().toDoubleOrNull()
+                            if (khz != null) String.format(Locale.US, "%.1f MHz", khz / 1000.0) else raw
+                        }
+                    }
+                    "فرکانس دانلود", "فرکانس آپلود" -> "$found MHz"
+                    "RSRP آنتن‌ها" -> "$found dBm"
+                    "PCI", "EARFCN" -> found
                     else -> found
                 }
                 values[entry.key]?.text = display
