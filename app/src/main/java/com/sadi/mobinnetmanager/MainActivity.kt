@@ -8,6 +8,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -46,6 +48,14 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
     private lateinit var readButton: Button
+    private lateinit var autoRefreshButton: Button
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var autoRefresh = false
+    private val autoRefreshTask = object : Runnable {
+        override fun run() {
+            if (autoRefresh && !reading) startReading()
+        }
+    }
     private var pageReady = false
     private var reading = false
     private var index = 0
@@ -124,6 +134,17 @@ class MainActivity : Activity() {
         actions.addView(login, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
         actions.addView(readButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
         root.addView(actions)
+        autoRefreshButton = makeButton("شروع پایش خودکار")
+        autoRefreshButton.setOnClickListener {
+            autoRefresh = !autoRefresh
+            autoRefreshButton.text = if (autoRefresh) "توقف پایش خودکار" else "شروع پایش خودکار"
+            mainHandler.removeCallbacks(autoRefreshTask)
+            if (autoRefresh) startReading()
+            else status.text = "پایش خودکار متوقف شد."
+        }
+        root.addView(autoRefreshButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            setMargins(dp(12), dp(2), dp(12), dp(4))
+        })
 
         status = label("برای شروع، وارد پنل مودم شوید.", 13f, GOLD).apply {
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -307,6 +328,7 @@ class MainActivity : Activity() {
             setValue("آخرین بررسی", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
             status.text = if (logs.any { it.contains("پاسخ دریافت شد") }) "بررسی تمام شد؛ اطلاعات موجود نمایش داده شد."
                 else "پاسخ قابل استفاده‌ای دریافت نشد؛ گزارش امن را کپی کنید."
+            if (autoRefresh) mainHandler.postDelayed(autoRefreshTask, 10000L)
             return
         }
         val item = endpoints[index]
@@ -451,6 +473,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        autoRefresh = false
+        mainHandler.removeCallbacks(autoRefreshTask)
         if (::router.isInitialized) router.destroy()
         super.onDestroy()
     }
