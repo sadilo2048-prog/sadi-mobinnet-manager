@@ -125,7 +125,7 @@ class MainActivity : Activity() {
                         readTimeout = 9000
                         instanceFollowRedirects = false
                         setRequestProperty("Accept", "application/xml,text/xml,*/*")
-                        if (hasCookie) setRequestProperty("Cookie", cookie)
+                        cookie?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
                     }
                     val status = connection.responseCode
                     val location = connection.getHeaderField("Location").orEmpty()
