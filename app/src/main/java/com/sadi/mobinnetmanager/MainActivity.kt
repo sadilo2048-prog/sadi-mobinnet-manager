@@ -146,6 +146,12 @@ class MainActivity : Activity() {
             setMargins(dp(12), dp(2), dp(12), dp(4))
         })
 
+        val inspectCell = makeButton("بررسی صفحه انتخاب سلول (فقط خواندنی)")
+        inspectCell.setOnClickListener { inspectCellSelection() }
+        root.addView(inspectCell, LinearLayout.LayoutParams(-1, dp(46)).apply {
+            setMargins(dp(12), dp(2), dp(12), dp(6))
+        })
+
         status = label("برای شروع، وارد پنل مودم شوید.", 13f, GOLD).apply {
             setPadding(dp(16), dp(10), dp(16), dp(10))
         }
@@ -321,6 +327,94 @@ class MainActivity : Activity() {
         requestNext()
     }
 
+    private fun inspectCellSelection() {
+        if (!pageReady) {
+            status.text = "ابتدا وارد پنل مودم شوید."
+            return
+        }
+        status.text = "در حال بررسی فقط‌خواندنی صفحه انتخاب سلول و فایل‌های وابسته..."
+        val js = """
+            (async function() {
+              const out = { http: 0, path: '', title: '', login: false, forms: [], scripts: [], endpoints: [], error: '' };
+              try {
+                const r = await fetch('/cell_selection.html', {
+                  method: 'GET', credentials: 'include', cache: 'no-store'
+                });
+                out.http = r.status;
+                out.path = new URL(r.url).pathname;
+                const html = (await r.text()).slice(0, 1000000);
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                out.title = (doc.title || '').slice(0, 120);
+                out.login = /login|auth|signin/i.test(out.path) ||
+                  /type\s*=\s*["']password/i.test(html);
+                if (!out.login && r.status >= 200 && r.status < 300) {
+                  out.forms = Array.from(doc.forms).slice(0, 20).map(function(f) {
+                    return {
+                      method: (f.method || 'GET').toUpperCase(),
+                      action: new URL(f.action || location.href).pathname,
+                      fields: Array.from(f.elements).slice(0, 60).map(function(e) {
+                        return { name: (e.name || '').slice(0, 80), type: (e.type || e.tagName || '').toLowerCase() };
+                      }).filter(function(e) { return e.name; })
+                    };
+                  });
+                  const scriptNodes = Array.from(doc.scripts);
+                  const inline = scriptNodes.filter(function(x) { return !x.src && x.textContent; })
+                    .map(function(x, i) { return { name: 'inline-' + i, code: x.textContent.slice(0, 300000) }; });
+                  const srcs = scriptNodes.filter(function(x) { return !!x.src; }).map(function(x) {
+                    return new URL(x.src, location.href);
+                  }).filter(function(u) {
+                    return u.origin === location.origin && (u.pathname.startsWith('/js/') || u.pathname.startsWith('/'));
+                  }).slice(0, 20);
+                  const sources = inline.slice();
+                  for (const u of srcs) {
+                    try {
+                      const sr = await fetch(u.href, { method: 'GET', credentials: 'include', cache: 'no-store' });
+                      if (sr.status >= 200 && sr.status < 300) {
+                        sources.push({ name: u.pathname, code: (await sr.text()).slice(0, 400000) });
+                      } else {
+                        out.scripts.push({ path: u.pathname, http: sr.status });
+                      }
+                    } catch (_) {
+                      out.scripts.push({ path: u.pathname, http: 0 });
+                    }
+                  }
+                  const found = {};
+                  sources.forEach(function(src) {
+                    const re = /["']([^"']{0,300}(?:\/cgi-bin\/|Command=)[^"']{0,300})["']/gi;
+                    let m;
+                    while ((m = re.exec(src.code)) !== null) {
+                      const raw = m[1];
+                      const pathMatch = raw.match(/(?:\.\/)?(\/?cgi-bin\/[A-Za-z0-9_.-]+\.cgi)/i);
+                      const cmdMatch = raw.match(/[?&]Command=([A-Za-z0-9_]+)/i);
+                      if (!pathMatch && !cmdMatch) continue;
+                      const start = Math.max(0, m.index - 260);
+                      const ctx = src.code.slice(start, Math.min(src.code.length, m.index + m[0].length + 260));
+                      const upper = ctx.toUpperCase();
+                      let method = 'نامشخص';
+                      if (/XHRPOST|\.POST\s*\(|TYPE\s*:\s*['"]POST|METHOD\s*:\s*['"]POST/.test(upper)) method = 'POST';
+                      else if (/XHRGET|\.GET\s*\(|TYPE\s*:\s*['"]GET|METHOD\s*:\s*['"]GET/.test(upper)) method = 'GET';
+                      const key = (pathMatch ? pathMatch[1] : '') + '|' + (cmdMatch ? cmdMatch[1] : '');
+                      found[key] = { path: pathMatch ? pathMatch[1] : '', command: cmdMatch ? cmdMatch[1] : '', method: method, source: src.name };
+                    }
+                  });
+                  out.endpoints = Object.keys(found).map(function(k) { return found[k]; }).slice(0, 80);
+                  out.scripts = out.scripts.concat(srcs.map(function(u) { return { path: u.pathname, fetched: true }; }));
+                }
+              } catch (e) {
+                out.error = String(e).slice(0, 160);
+              }
+              SadiNative.inspectionComplete(JSON.stringify(out));
+            })();
+        """.trimIndent()
+        router.evaluateJavascript(js, null)
+    }
+
+    private fun copyInspectionReport(report: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("SADI firmware inspection", report))
+        status.text = "گزارش خلاصه بررسی firmware کپی شد."
+    }
+
     private fun requestNext() {
         if (index >= endpoints.size) {
             reading = false
@@ -350,6 +444,63 @@ class MainActivity : Activity() {
     }
 
     inner class RouterBridge {
+        @JavascriptInterface
+        fun inspectionComplete(result: String) {
+            runOnUiThread {
+                val report = try {
+                    val o = JSONObject(result)
+                    val b = StringBuilder()
+                    b.append("صفحه: ").append(o.optString("path", "—")).append('\n')
+                    b.append("HTTP: ").append(o.optInt("http", 0)).append('\n')
+                    b.append("عنوان: ").append(o.optString("title", "—")).append('\n')
+                    if (o.optBoolean("login")) {
+                        b.append("نتیجه: نشست معتبر نیست؛ ابتدا دوباره وارد پنل شوید.")
+                    } else {
+                        val forms = o.optJSONArray("forms") ?: JSONArray()
+                        b.append("فرم‌ها: ").append(forms.length()).append('\n')
+                        for (i in 0 until forms.length()) {
+                            val form = forms.optJSONObject(i) ?: continue
+                            b.append("فرم ").append(i + 1).append(": ")
+                                .append(form.optString("method")).append(' ')
+                                .append(form.optString("action")).append('\n')
+                            val fields = form.optJSONArray("fields") ?: JSONArray()
+                            for (j in 0 until fields.length()) {
+                                val field = fields.optJSONObject(j) ?: continue
+                                b.append("  فیلد: ").append(field.optString("name"))
+                                    .append(" [").append(field.optString("type")).append("]\n")
+                            }
+                        }
+                        val endpoints = o.optJSONArray("endpoints") ?: JSONArray()
+                        b.append("مسیرهای API استخراج‌شده: ").append(endpoints.length()).append('\n')
+                        for (i in 0 until endpoints.length()) {
+                            val ep = endpoints.optJSONObject(i) ?: continue
+                            b.append("• ").append(ep.optString("method")).append(' ')
+                                .append(ep.optString("path"))
+                            if (ep.optString("command").isNotBlank()) {
+                                b.append(" ?Command=").append(ep.optString("command"))
+                            }
+                            b.append("  [").append(ep.optString("source")).append("]\n")
+                        }
+                        val scripts = o.optJSONArray("scripts") ?: JSONArray()
+                        b.append("فایل‌های JS بررسی‌شده: ").append(scripts.length()).append('\n')
+                        val err = o.optString("error")
+                        if (err.isNotBlank()) b.append("خطا: ").append(err).append('\n')
+                        b.append("\nهیچ فرم یا فرمانی اجرا نشد؛ فقط درخواست‌های GET برای خواندن صفحه و فایل‌های JS ارسال شد.")
+                    }
+                    b.toString()
+                } catch (_: Exception) {
+                    "پاسخ بررسی firmware قابل پردازش نبود."
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("گزارش بررسی صفحه انتخاب سلول")
+                    .setMessage(report)
+                    .setPositiveButton("کپی گزارش") { _, _ -> copyInspectionReport(report) }
+                    .setNegativeButton("بستن", null)
+                    .show()
+                status.text = "بررسی خواندنی صفحه انتخاب سلول تمام شد."
+            }
+        }
+
         @JavascriptInterface
         fun complete(i: Int, code: Int, body: String, login: Boolean) {
             runOnUiThread {
