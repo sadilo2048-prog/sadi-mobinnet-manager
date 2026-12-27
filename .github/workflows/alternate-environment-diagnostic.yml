@@ -1,0 +1,17 @@
+name: Alternate environment diagnostic
+on:
+  push:
+    branches: [diagnostic/hosted-runner]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runner-check:
+    runs-on: ubuntu-latest
+    environment:
+      name: pages-probe
+    steps:
+      - name: Confirm alternate environment runner
+        run: |
+          echo "ALTERNATE_ENVIRONMENT_RUNNER_ALLOCATED"
+          date -u
