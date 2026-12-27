@@ -11,6 +11,7 @@
  ["سرعت و ترافیک","/cgi-bin/throughput.cgi?Command=getThroughput"]
  ];
  const $=id=>document.getElementById(id), log=[];
+ const DIAGNOSTIC_BUILD="2026.12.27-diag2";
  const put=(id,v)=>{const e=$(id);if(e&&v!==undefined&&v!==null&&String(v).trim()!=="")e.textContent=String(v);};
  function parseXml(body){
   if(!body||!body.trim())return null;
@@ -29,7 +30,9 @@
    if(r.status===303){
     const cookie=r.headers.get("X-Sadi-Cookie-Present")==="true";
     const login=r.headers.get("X-Sadi-Login-Redirect")==="true";
-    const state=login?"HTTP 303 — مودم مسیر ورود را برگرداند؛ نشست ورود معتبر نیست یا پذیرفته نشده است.":
+    const bridgeHeader=r.headers.has("X-Sadi-Cookie-Present");
+    const state=!bridgeHeader?"HTTP 303 — پاسخ تشخیصی پل اندروید دریافت نشد؛ وضعیت نسخه/پل در سربرگ گزارش آمده است.":
+      login?"HTTP 303 — مودم مسیر ورود را برگرداند؛ نشست ورود معتبر نیست یا پذیرفته نشده است.":
       cookie?"HTTP 303 — کوکی نشست وجود دارد، اما مودم درخواست را به مسیر دیگری هدایت کرد.":
       "HTTP 303 — کوکی نشست به درخواست نرسیده است؛ ابتدا از دکمه «ورود به مودم» وارد شوید.";
     logLine(label,state);return{};
@@ -61,7 +64,7 @@
   $("connection-label").textContent=Object.keys(o).length?"داده از مودم دریافت شد":"پاسخ قابل استفاده دریافت نشد";
  }
  function reportText(){
-  const lines=["SADI Mobinnet Manager — گزارش امن عیب‌یابی","زمان: "+new Date().toLocaleString("fa-IR"),"نتایج درخواست‌های خواندنی:"];
+  const lines=["SADI Mobinnet Manager — گزارش امن عیب‌یابی","نسخه تشخیصی: "+DIAGNOSTIC_BUILD,"پل اندروید: "+(window.SADI_NATIVE_BRIDGE_STATUS||"بارگذاری‌نشده")+" / "+(window.SADI_NATIVE_BRIDGE_BUILD||"نامشخص"),"زمان: "+new Date().toLocaleString("fa-IR"),"نتایج درخواست‌های خواندنی:"];
   log.forEach(x=>lines.push("• "+x.label+" — "+x.state));
   lines.push("یادآوری: مقادیر مودم، پاسخ خام، نشانی درخواست، کوکی و توکن نشست در این گزارش درج نمی‌شوند.");
   return lines.join("\n");
