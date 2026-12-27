@@ -11,7 +11,7 @@
  ["سرعت و ترافیک","/cgi-bin/throughput.cgi?Command=getThroughput"]
  ];
  const $=id=>document.getElementById(id), log=[];
- const DIAGNOSTIC_BUILD="2026.12.27-diag3";
+ const DIAGNOSTIC_BUILD="2026.12.27-diag4";
  const put=(id,v)=>{const e=$(id);if(e&&v!==undefined&&v!==null&&String(v).trim()!=="")e.textContent=String(v);};
  function parseXml(body){
   if(!body||!body.trim())return null;
