@@ -11,7 +11,7 @@
  ["سرعت و ترافیک","/cgi-bin/throughput.cgi?Command=getThroughput"]
  ];
  const $=id=>document.getElementById(id), log=[];
- const DIAGNOSTIC_BUILD="2026.12.27-diag4";
+ const DIAGNOSTIC_BUILD="2026.12.27-diag5";
  const put=(id,v)=>{const e=$(id);if(e&&v!==undefined&&v!==null&&String(v).trim()!=="")e.textContent=String(v);};
  function parseXml(body){
   if(!body||!body.trim())return null;
@@ -27,10 +27,16 @@
  async function read(label,path){
   try{
    const r=await fetch(BASE+path,{method:"GET",credentials:"include",cache:"no-store"});
+   const cookie=r.headers.get("X-Sadi-Cookie-Present")==="true";
+   const login=r.headers.get("X-Sadi-Login-Redirect")==="true";
+   const bridgeHeader=r.headers.has("X-Sadi-Cookie-Present");
+   if(login){
+    logLine(label,bridgeHeader
+      ? (cookie?"درخواست در نشست مشترک WebView به صفحه ورود هدایت شد؛ کوکی نشست موجود است.":"درخواست به صفحه ورود هدایت شد و کوکی نشست موجود نیست.")
+      : "درخواست به صفحه ورود هدایت شد؛ سربرگ تشخیصی پل دریافت نشد.");
+    return{};
+   }
    if(r.status===303){
-    const cookie=r.headers.get("X-Sadi-Cookie-Present")==="true";
-    const login=r.headers.get("X-Sadi-Login-Redirect")==="true";
-    const bridgeHeader=r.headers.has("X-Sadi-Cookie-Present");
     const state=!bridgeHeader?"HTTP 303 — پاسخ تشخیصی پل اندروید دریافت نشد؛ وضعیت نسخه/پل در سربرگ گزارش آمده است.":
       (login?"مودم مسیر ورود را برگرداند. ":"مودم به مسیر دیگری هدایت کرد. ")+
       (cookie?"کوکی نشست همراه درخواست ارسال شده بود؛ بااین‌حال مودم آن را برای این درخواست نپذیرفت یا نشست کامل نیست.":"هیچ کوکی نشستی همراه درخواست ارسال نشده بود؛ ورود در پنل مودم و ذخیره نشست را بررسی می‌کنیم.");
@@ -85,7 +91,7 @@
  async function refresh(){
   const b=$("refresh-btn");b.disabled=true;b.textContent="در حال بررسی…";log.length=0;$("endpoint-log").replaceChildren();$("copy-status").textContent="";
   $("diagnostic-message").textContent="در حال خواندن وضعیت مودم؛ فقط درخواست‌های GET ارسال می‌شوند.";
-  const data=await Promise.all(endpoints.map(x=>read(x[0],x[1])));apply(data);
+  const data=[];\n  for(const item of endpoints.slice(0,1)){data.push(await read(item[0],item[1]));}\n  apply(data);
   const ok=log.some(x=>x.state==="پاسخ XML دریافت شد");
   put("last-update","آخرین بررسی: "+new Date().toLocaleString("fa-IR"));
   $("diagnostic-message").textContent=ok?"حداقل یک پاسخ XML دریافت شد؛ وضعیت هر درخواست در گزارش آمده است.":"هیچ پاسخ XML قابل‌استفاده‌ای دریافت نشد؛ جزئیات امن هر درخواست در گزارش آمده است.";
