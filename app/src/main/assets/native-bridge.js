@@ -1,6 +1,6 @@
 /* Native Android transport: only the fixed GET allowlist is routed through Kotlin. */
 (() => {
-  window.SADI_NATIVE_BRIDGE_BUILD = "2026.12.27-diag4";
+  window.SADI_NATIVE_BRIDGE_BUILD = "2026.12.27-diag5";
   if (!window.SadiRouter) {
     window.SADI_NATIVE_BRIDGE_STATUS = "bridge-unavailable";
     return;
