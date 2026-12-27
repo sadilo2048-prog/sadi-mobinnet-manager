@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090909"><meta name="description" content="پایش خواندنی مودم Mobinnet MN-6200D">
+<title>SADI Mobinnet Manager</title><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./app.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="./"><span class="brand-mark">S</span><span><b>SADI</b><small>MOBINNET MANAGER</small></span></a><span class="mode-pill"><i></i> فقط خواندنی</span></header>
+<main class="shell">
+<section class="panel hero"><div><p class="eyebrow">ROUTER CONTROL CENTER</p><h1>مرکز پایش مودم</h1><p class="sub">وضعیت شبکه، کیفیت سیگنال و اطلاعات سلول LTE</p><div class="device-line">● Mobinnet MN-6200D <span id="connection-label">— در انتظار اتصال</span></div></div><div class="hero-actions"><button id="refresh-btn" class="primary-btn">↻ بروزرسانی اطلاعات</button><p id="last-update" class="last-update">هنوز داده‌ای دریافت نشده</p></div></section>
+<section class="status-grid">
+<article class="panel status-card"><div class="card-head">کیفیت سیگنال <span>◉</span></div><div class="big-value" id="signal-quality">—</div><div class="unit">SINR / CINR · dB</div><div class="meter"><span id="signal-meter"></span></div><div class="card-foot"><span>RSRP</span><b id="rsrp">—</b></div><div class="card-foot"><span>RSRQ</span><b id="rsrq">—</b></div></article>
+<article class="panel status-card"><div class="card-head">باند و سلول <span>⌁</span></div><div class="big-value gold" id="lte-band">—</div><div class="unit">LTE BAND</div><div class="card-foot"><span>PCI</span><b id="pci">—</b></div><div class="card-foot"><span>Cell ID</span><b id="cell-id">—</b></div><div class="card-foot"><span>EARFCN</span><b id="earfcn">—</b></div></article>
+<article class="panel status-card"><div class="card-head">سرعت لحظه‌ای <span>⇅</span></div><div class="speed-row"><div><div class="big-value" id="download-speed">—</div><div class="unit">دریافت · Mbps</div></div><div><div class="big-value" id="upload-speed">—</div><div class="unit">ارسال · Mbps</div></div></div><div class="card-foot"><span>وضعیت اتصال</span><b id="rrc-state">—</b></div></article>
+</section>
+<section class="content-grid">
+<article class="panel section-card"><div class="section-title"><div><p class="eyebrow">RADIO METRICS</p><h2>جزئیات سیگنال</h2></div><span class="section-symbol">◌</span></div><div class="metric-list">
+<div><span>RSSI</span><b id="rssi">—</b></div><div><span>RSRP</span><b id="rsrp-2">—</b></div><div><span>RSRQ</span><b id="rsrq-2">—</b></div><div><span>SINR</span><b id="sinr">—</b></div><div><span>CQI</span><b id="cqi">—</b></div><div><span>پهنای باند</span><b id="bandwidth">—</b></div><div><span>CA / SCC</span><b id="ca">—</b></div><div><span>توان ارسال</span><b id="tx-power">—</b></div>
+</div></article>
+<article class="panel section-card"><div class="section-title"><div><p class="eyebrow">DEVICE & NETWORK</p><h2>وضعیت دستگاه</h2></div><span class="section-symbol">⌘</span></div><div class="metric-list">
+<div><span>وضعیت سیم‌کارت</span><b id="sim-state">—</b></div><div><span>اپراتور / PLMN</span><b id="plmn">—</b></div><div><span>وضعیت RRC</span><b id="rrc-state-2">—</b></div><div><span>IP اینترنت</span><b id="wan-ip">—</b></div><div><span>APN</span><b id="apn">—</b></div><div><span>نسخه Firmware</span><b id="firmware">—</b></div>
+</div></article></section>
+<section class="panel bands-panel"><div class="section-title"><div><p class="eyebrow">SUPPORTED LTE BANDS</p><h2>باندهای پشتیبانی‌شده</h2></div><span class="read-only-tag">فقط نمایش</span></div><p class="hint">فهرست از اطلاعات خود مودم خوانده می‌شود. در این نسخه هیچ باندی قفل یا تغییر داده نمی‌شود.</p><div id="supported-bands" class="band-list"><span class="empty-state">پس از دریافت اطلاعات سیستم نمایش داده می‌شود.</span></div></section>
+<section class="panel diagnostics"><details><summary>گزارش اتصال و عیب‌یابی</summary><p id="diagnostic-message">گوشی را به Wi-Fi مودم متصل کن و بروزرسانی را بزن.</p><div id="endpoint-log" class="endpoint-log"></div></details></section>
+<footer>ساخته‌شده برای MN-6200D <span>•</span> بدون تغییر تنظیمات مودم</footer>
+</main><script src="./app.js"></script></body></html>
