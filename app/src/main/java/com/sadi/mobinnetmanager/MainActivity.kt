@@ -397,7 +397,7 @@ class MainActivity : Activity() {
         status.text = "در حال بررسی فقط‌خواندنی صفحه انتخاب سلول و فایل‌های وابسته..."
         val js = """
             (async function() {
-              const out = { http: 0, path: '', title: '', login: false, forms: [], scripts: [], endpoints: [], codeHits: [], controls: [], error: '' };
+              const out = { http: 0, path: '', title: '', login: false, forms: [], scripts: [], endpoints: [], codeHits: [], controls: [], initState: null, error: '' };
               try {
                 const r = await fetch('/cell_selection.html', {
                   method: 'GET', credentials: 'include', cache: 'no-store'
@@ -487,6 +487,42 @@ class MainActivity : Activity() {
                     });
                   });
                   out.scripts = out.scripts.concat(srcs.map(function(u) { return { path: u.pathname, fetched: true }; }));
+
+                  // Read-only firmware state query; do not submit the HTML form.
+                  try {
+                    const stateResponse = await fetch('/cgi-bin/cell_selection.cgi?Command=GetInitState', {
+                      method: 'GET', credentials: 'include', cache: 'no-store'
+                    });
+                    let stateBody = (await stateResponse.text()).slice(0, 100000);
+                    let safeBody = stateBody;
+                    try {
+                      const parsed = JSON.parse(stateBody);
+                      const scrub = function(value) {
+                        if (Array.isArray(value)) return value.map(scrub);
+                        if (value && typeof value === 'object') {
+                          const clean = {};
+                          Object.keys(value).forEach(function(key) {
+                            if (/(stok|token|password|passwd|ssid|wifi[_-]?key|imei|imsi|mac|serial|pin|puk|msisdn)/i.test(key)) clean[key] = '[REDACTED]';
+                            else clean[key] = scrub(value[key]);
+                          });
+                          return clean;
+                        }
+                        return value;
+                      };
+                      safeBody = JSON.stringify(scrub(parsed));
+                    } catch (_) {
+                      safeBody = safeBody
+                        .replace(/((?:stok|token|password|passwd|ssid|wifi[_-]?key|imei|imsi|mac|serial|pin|puk|msisdn)[^:=]{0,40}[:=]\s*)["'][^"']*["']/gi, '$1"[REDACTED]"')
+                        .replace(/((?:stok|token|password|passwd|ssid|wifi[_-]?key|imei|imsi|mac|serial|pin|puk|msisdn)\s*=\s*)[^&\s,;]+/gi, '$1[REDACTED]');
+                    }
+                    out.initState = {
+                      http: stateResponse.status,
+                      contentType: (stateResponse.headers.get('content-type') || '').slice(0, 100),
+                      body: safeBody.slice(0, 12000)
+                    };
+                  } catch (stateError) {
+                    out.initState = { http: 0, body: '', error: String(stateError).slice(0, 120) };
+                  }
                 }
               } catch (e) {
                 out.error = String(e).slice(0, 160);
@@ -594,6 +630,17 @@ class MainActivity : Activity() {
                                 b.append(" ?Command=").append(ep.optString("command"))
                             }
                             b.append("  [").append(ep.optString("source")).append("]\n")
+                        }
+                        val initState = o.optJSONObject("initState")
+                        if (initState != null) {
+                            b.append("فرمان خواندنی GetInitState: HTTP ")
+                                .append(initState.optInt("http", 0))
+                                .append(" | ").append(initState.optString("contentType")).append('\n')
+                            val stateBody = initState.optString("body")
+                            if (stateBody.isNotBlank()) b.append("پاسخ پاک‌سازی‌شده GetInitState: ")
+                                .append(stateBody.take(12000)).append('\n')
+                            val stateError = initState.optString("error")
+                            if (stateError.isNotBlank()) b.append("خطای GetInitState: ").append(stateError).append('\n')
                         }
                         val scripts = o.optJSONArray("scripts") ?: JSONArray()
                         b.append("فایل‌های JS بررسی‌شده: ").append(scripts.length()).append('\n')
