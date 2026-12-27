@@ -1,6 +1,11 @@
 /* Native Android transport: only the fixed GET allowlist is routed through Kotlin. */
 (() => {
-  if (!window.SadiRouter) return;
+  window.SADI_NATIVE_BRIDGE_BUILD = "2026.12.27-diag2";
+  if (!window.SadiRouter) {
+    window.SADI_NATIVE_BRIDGE_STATUS = "bridge-unavailable";
+    return;
+  }
+  window.SADI_NATIVE_BRIDGE_STATUS = "bridge-ready";
   const pending = new Map();
   let sequence = 0;
   window.onNativeRouterResponse = (id, status, body, cookiePresent, loginRedirect) => {
