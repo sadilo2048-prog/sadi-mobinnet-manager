@@ -335,7 +335,7 @@ class MainActivity : Activity() {
         status.text = "در حال بررسی فقط‌خواندنی صفحه انتخاب سلول و فایل‌های وابسته..."
         val js = """
             (async function() {
-              const out = { http: 0, path: '', title: '', login: false, forms: [], scripts: [], endpoints: [], error: '' };
+              const out = { http: 0, path: '', title: '', login: false, forms: [], scripts: [], endpoints: [], codeHits: [], controls: [], error: '' };
               try {
                 const r = await fetch('/cell_selection.html', {
                   method: 'GET', credentials: 'include', cache: 'no-store'
@@ -353,7 +353,15 @@ class MainActivity : Activity() {
                       method: (f.method || 'GET').toUpperCase(),
                       action: new URL(f.action || location.href).pathname,
                       fields: Array.from(f.elements).slice(0, 60).map(function(e) {
-                        return { name: (e.name || '').slice(0, 80), type: (e.type || e.tagName || '').toLowerCase() };
+                        return {
+                          name: (e.name || '').slice(0, 80),
+                          type: (e.type || e.tagName || '').toLowerCase(),
+                          value: (e.value || '').slice(0, 80),
+                          checked: !!e.checked,
+                          options: e.options ? Array.from(e.options).slice(0, 80).map(function(o) {
+                            return { value: (o.value || '').slice(0, 80), text: (o.text || '').slice(0, 80), selected: !!o.selected };
+                          }) : []
+                        };
                       }).filter(function(e) { return e.name; })
                     };
                   });
@@ -398,6 +406,24 @@ class MainActivity : Activity() {
                     }
                   });
                   out.endpoints = Object.keys(found).map(function(k) { return found[k]; }).slice(0, 80);
+                  const terms = ['cell_selection.cgi', 'GetInitState', 'name_TDD_Band', 'name_FDD_Band',
+                    'name_MIX_Band', 'name_Earfcn', 'name_Freq', 'lte_Band_list'];
+                  sources.forEach(function(src) {
+                    terms.forEach(function(term) {
+                      let pos = -1, count = 0;
+                      while ((pos = src.code.indexOf(term, pos + 1)) >= 0 && count < 4) {
+                        const from = Math.max(0, pos - 650);
+                        const to = Math.min(src.code.length, pos + term.length + 900);
+                        let snippet = src.code.slice(from, to);
+                        snippet = snippet
+                          .replace(/((?:stok|password|passwd|ssid|wifi[_-]?key|imei|imsi|mac)[^:=]{0,30}[:=]\s*)['"][^'"]*['"]/gi, '$1[REDACTED]')
+                          .replace(/((?:stok|password|passwd|ssid|wifi[_-]?key|imei|imsi|mac)\s*=\s*)[^&\s,;]+/gi, '$1[REDACTED]')
+                          .replace(/\s+/g, ' ').slice(0, 1500);
+                        out.codeHits.push({ term: term, source: src.name, code: snippet });
+                        count++;
+                      }
+                    });
+                  });
                   out.scripts = out.scripts.concat(srcs.map(function(u) { return { path: u.pathname, fetched: true }; }));
                 }
               } catch (e) {
