@@ -198,6 +198,10 @@ class MainActivity : Activity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // Keep the WebView itself focusable; the DOM input owns focus once tapped.
+            isFocusable = true
+            isFocusableInTouchMode = true
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -207,7 +211,7 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageReady = url?.startsWith(base) == true
                     runOnUiThread {
-                        if (pageReady) installKeyboardBridge()
+                        
                         setValue("وضعیت مودم", if (pageReady) "پنل مودم بارگذاری شد" else "هدایت به مسیر دیگر")
                         setValue("وضعیت نشست", if (pageReady) "صفحه باز شد؛ اعتبار ورود هنوز بررسی نشده" else "در انتظار ورود")
                     }
@@ -312,16 +316,19 @@ class MainActivity : Activity() {
         }
         loginPanel = panel
         root.addView(panel, LinearLayout.LayoutParams(-1, -1))
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        router.requestFocus()
-        if (router.url.isNullOrBlank()) {
-            router.loadUrl(base)
-        } else {
-            router.post {
-                router.requestFocusFromTouch()
-                router.requestFocus()
-            }
+        // Use the Activity window for both the router page and Android's IME.
+        // Do not call requestFocus() from a JavaScript focus callback: that can steal
+        // focus from the actual HTML input and cause the router page to lose its editor.
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+        )
+        router.post {
+            router.isFocusable = true
+            router.isFocusableInTouchMode = true
+            router.requestFocusFromTouch()
         }
+        if (router.url.isNullOrBlank()) router.loadUrl(base)
     }
 
     private fun closeLogin() {
@@ -348,29 +355,6 @@ class MainActivity : Activity() {
         } else {
             super.onBackPressed()
         }
-    }
-
-    // Forward DOM text-field focus to Android's IME without reading or logging field contents.
-    private fun installKeyboardBridge() {
-        if (!::router.isInitialized) return
-        val js = """
-            (function() {
-              if (window.__sadiImeHookInstalled) return;
-              window.__sadiImeHookInstalled = true;
-              document.addEventListener('focusin', function(event) {
-                var el = event.target;
-                if (!el || !el.matches) return;
-                if (el.matches('input:not([type="hidden"]), textarea, [contenteditable="true"], [role="textbox"]')) {
-                  setTimeout(function() {
-                    try {
-                      if (window.SadiNative && SadiNative.requestKeyboard) SadiNative.requestKeyboard();
-                    } catch (_) {}
-                  }, 80);
-                }
-              }, true);
-            })();
-        """.trimIndent()
-        router.evaluateJavascript(js, null)
     }
 
     private fun startReading() {
@@ -532,22 +516,6 @@ class MainActivity : Activity() {
     }
 
     inner class RouterBridge {
-        @JavascriptInterface
-        fun requestKeyboard() {
-            runOnUiThread {
-                if (!::router.isInitialized || isFinishing || isDestroyed) return@runOnUiThread
-                router.isFocusable = true
-                router.isFocusableInTouchMode = true
-                router.requestFocusFromTouch()
-                router.requestFocus()
-                mainHandler.post {
-                    if (!isFinishing && !isDestroyed && loginPanel != null) {
-                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                        imm.showSoftInput(router, InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }
-            }
-        }
 
         @JavascriptInterface
         fun inspectionComplete(result: String) {
