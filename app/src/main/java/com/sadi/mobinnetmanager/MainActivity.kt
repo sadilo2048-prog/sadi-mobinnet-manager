@@ -315,6 +315,29 @@ class MainActivity : Activity() {
         if (router.url.isNullOrBlank()) router.loadUrl(base)
     }
 
+    // Forward DOM text-field focus to Android's IME without reading or logging field contents.
+    private fun installKeyboardBridge() {
+        if (!::router.isInitialized) return
+        val js = """
+            (function() {
+              if (window.__sadiImeHookInstalled) return;
+              window.__sadiImeHookInstalled = true;
+              document.addEventListener('focusin', function(event) {
+                var el = event.target;
+                if (!el || !el.matches) return;
+                if (el.matches('input:not([type="hidden"]), textarea, [contenteditable="true"], [role="textbox"]')) {
+                  setTimeout(function() {
+                    try {
+                      if (window.SadiNative && SadiNative.requestKeyboard) SadiNative.requestKeyboard();
+                    } catch (_) {}
+                  }, 80);
+                }
+              }, true);
+            })();
+        """.trimIndent()
+        router.evaluateJavascript(js, null)
+    }
+
     private fun startReading() {
         if (reading) return
         if (!pageReady) {
